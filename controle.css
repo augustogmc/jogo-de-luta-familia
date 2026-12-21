@@ -1,0 +1,81 @@
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  background: #0f172a; color: #f8fafc;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  overscroll-behavior: none;
+}
+.oculto { display: none !important; }
+button { font: inherit; cursor: pointer; }
+
+/* Entrada manual */
+#tela-entrar { max-width: 440px; margin: 0 auto; padding: 28px 18px; }
+#tela-entrar h1 { font-size: 28px; }
+#tela-entrar p { color: #cbd5e1; line-height: 1.55; }
+#tela-entrar label { display: block; font-weight: 700; margin: 18px 0 12px; }
+#input-sala {
+  display: block; width: 100%; margin-top: 8px; padding: 14px;
+  font-size: 26px; letter-spacing: 6px; text-align: center; text-transform: uppercase;
+  background: #0b1220; color: #f8fafc; border: 2px solid #334155; border-radius: 12px;
+}
+.escolha-jogador { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+button.jogador {
+  padding: 18px 10px; font-size: 18px; font-weight: 800; border-radius: 14px;
+  color: #fff; border: 0;
+}
+button.jogador.j1 { background: #0369a1; }
+button.jogador.j2 { background: #be185d; }
+.erro { color: #fca5a5; font-weight: 700; }
+
+/* Controle */
+#tela-controle {
+  height: 100dvh; display: flex; flex-direction: column;
+  padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom));
+  user-select: none; -webkit-user-select: none; touch-action: none;
+}
+#tela-controle header {
+  display: flex; align-items: center; gap: 10px; padding-bottom: 10px;
+}
+#rotulo-jogador { font-weight: 900; font-size: 19px; }
+#rotulo-jogador.j1 { color: #38bdf8; }
+#rotulo-jogador.j2 { color: #f472b6; }
+#status { color: #94a3b8; font-size: 14.5px; flex: 1; }
+#status.conectado { color: #4ade80; font-weight: 700; }
+#btn-sair {
+  background: #1e293b; color: #f8fafc; border: 2px solid #334155;
+  border-radius: 10px; padding: 8px 14px; font-weight: 700;
+}
+.area-controle {
+  flex: 1; display: flex; align-items: stretch; justify-content: space-between;
+  gap: 14px; min-height: 0;
+}
+.direcional {
+  display: flex; align-items: stretch; gap: 10px; flex: 1.15;
+}
+.coluna-meio { display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.coluna-meio .btn { flex: 1; }
+.golpes { display: flex; gap: 10px; flex: 1; }
+.btn {
+  border: 0; border-radius: 20px; color: #fff; font-weight: 900;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  display: flex; align-items: center; justify-content: center;
+  transition: filter .05s ease, transform .05s ease;
+}
+.btn.apertado { filter: brightness(1.55); transform: scale(.96); }
+.btn.dir {
+  background: #1e293b; border: 2px solid #3b4c66;
+  font-size: clamp(30px, 8vw, 46px); flex: 1; min-width: 0;
+}
+.btn.golpe { flex: 1; min-width: 0; font-size: clamp(15px, 4.2vw, 21px); letter-spacing: .5px; }
+.btn.leve { background: #15803d; }
+.btn.pesado { background: #b91c1c; }
+.btn.especial { background: #1d4ed8; }
+.dica { text-align: center; color: #64748b; font-size: 13px; margin: 10px 0 0; }
+
+/* Retrato: golpes em coluna, nada estoura a largura */
+@media (orientation: portrait) {
+  .area-controle { flex-direction: column; }
+  .direcional { flex: 1; }
+  .golpes { flex: 1.1; flex-direction: column; }
+  .btn.golpe { font-size: clamp(19px, 6vw, 26px); }
+}

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Controle — Jogo de Luta da Família</title>
+<meta name="theme-color" content="#0f172a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icones/icone-192.png">
+<link rel="apple-touch-icon" href="icones/icone-192.png">
+<link rel="stylesheet" href="controle.css">
+</head>
+<body>
+  <!-- Entrada manual (reserva, quando abre sem QR Code) -->
+  <section id="tela-entrar" class="oculto">
+    <h1>🥊 Controle do jogo</h1>
+    <p>Normalmente você entra escaneando o QR Code na tela do jogo.
+       Se abriu esta página direto, digite o código da sala:</p>
+    <label>Código da sala
+      <input id="input-sala" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="ABCD">
+    </label>
+    <div class="escolha-jogador">
+      <button id="entrar-j1" class="jogador j1">Sou o Jogador 1</button>
+      <button id="entrar-j2" class="jogador j2">Sou o Jogador 2</button>
+    </div>
+    <p id="erro-entrar" class="erro oculto"></p>
+  </section>
+
+  <!-- Controle -->
+  <section id="tela-controle" class="oculto">
+    <header>
+      <span id="rotulo-jogador">Jogador 1</span>
+      <span id="status">Conectando…</span>
+      <button id="btn-sair" type="button">Sair</button>
+    </header>
+    <div class="area-controle">
+      <div class="direcional" aria-label="Direcional">
+        <button class="btn dir" data-botao="left" aria-label="Esquerda">◀</button>
+        <div class="coluna-meio">
+          <button class="btn dir" data-botao="up" aria-label="Pular">▲</button>
+          <button class="btn dir" data-botao="down" aria-label="Agachar">▼</button>
+        </div>
+        <button class="btn dir" data-botao="right" aria-label="Direita">▶</button>
+      </div>
+      <div class="golpes" aria-label="Golpes">
+        <button class="btn golpe leve" data-botao="leve">LEVE</button>
+        <button class="btn golpe pesado" data-botao="pesado">PESADO</button>
+        <button class="btn golpe especial" data-botao="especial">ESPECIAL</button>
+      </div>
+    </div>
+    <p class="dica">Segure para trás para defender · agachado + PESADO = varredura · vire o celular de lado se preferir</p>
+  </section>
+
+<script src="vendor/supabase.js"></script>
+<script src="config.js"></script>
+<script src="rede.js"></script>
+<script src="controle.js"></script>
+</body>
+</html>

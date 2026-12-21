@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jogo de Luta da Família</title>
+<meta name="description" content="Jogo de luta 2D estilo Street Fighter com a família: você, namorada, sogro, pai e o cachorro. Controle pelo celular escaneando o QR Code.">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icones/icone-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>🥊 Jogo de Luta da Família</h1>
+  <p class="subtitulo">Protótipo de blocos — você, namorada, sogro, pai e o cachorro mordendo canela.</p>
+
+  <!-- MENU -->
+  <section id="tela-menu">
+    <div class="menu-botoes">
+      <button id="btn-celular" class="primario">📱 Jogar com celular (QR Code)</button>
+      <button id="btn-1p">🤖 1 jogador contra o computador</button>
+      <button id="btn-2p">⌨️ 2 jogadores no mesmo teclado</button>
+    </div>
+    <div class="controles-resumo">
+      <b>Teclado — Jogador 1:</b> <kbd>A</kbd>/<kbd>D</kbd> anda, <kbd>W</kbd> pula, <kbd>S</kbd> agacha,
+      <kbd>F</kbd> golpe leve, <kbd>G</kbd> golpe pesado, <kbd>H</kbd> especial. Defender é segurar para trás.<br>
+      <b>Teclado — Jogador 2:</b> setas + <kbd>,</kbd> leve, <kbd>.</kbd> pesado, <kbd>/</kbd> especial.<br>
+      <b>Celular:</b> escaneie o QR Code do seu jogador e o telefone vira o controle.<br>
+      <kbd>T</kbd> mostra as caixas de colisão · <kbd>P</kbd> pausa.
+      Soco alto passa por cima do cachorro — para acertar ele, chute ou agache e ataque!
+    </div>
+  </section>
+
+  <!-- QR CODES -->
+  <section id="tela-qr" class="oculto">
+    <h2 class="selecao-titulo">Escaneie com o celular para virar o controle</h2>
+    <p class="codigo-sala">Sala <b id="codigo-sala">----</b> · cada QR Code já entra no jogador certo, sem digitar nada.</p>
+    <div id="aviso-config" class="aviso oculto">
+      ⚠️ O Supabase ainda não foi configurado (arquivo <b>config.js</b>). Os QR Codes aparecem,
+      mas o celular só conecta depois de preencher a URL e a anon key do projeto. Veja o README.
+    </div>
+    <div class="qr-grade">
+      <div class="qr-cartao j1">
+        <h3>Jogador 1</h3>
+        <p class="instrucao">Aponte a câmera do celular</p>
+        <div class="qr-caixa" id="qr-j1"></div>
+        <div class="status-conexao" id="status-j1"><span class="ponto"></span>Aguardando celular…</div>
+      </div>
+      <div class="qr-cartao j2">
+        <h3>Jogador 2</h3>
+        <p class="instrucao">Aponte a câmera do celular</p>
+        <div class="qr-caixa" id="qr-j2"></div>
+        <div class="status-conexao" id="status-j2"><span class="ponto"></span>Aguardando celular…</div>
+      </div>
+    </div>
+    <div class="fonte-linha">
+      <label>Se o Jogador 1 não conectar:
+        <select id="fonte-j1">
+          <option value="cpu">computador joga</option>
+          <option value="teclado">teclado (A/D/W/S + F/G/H)</option>
+        </select>
+      </label>
+      <label>Se o Jogador 2 não conectar:
+        <select id="fonte-j2">
+          <option value="cpu">computador joga</option>
+          <option value="teclado">teclado (setas + , . /)</option>
+        </select>
+      </label>
+    </div>
+    <div class="linha-botoes">
+      <button id="btn-qr-continuar" class="primario" disabled>Escolher personagens</button>
+      <button id="btn-qr-voltar">Voltar</button>
+    </div>
+    <p class="codigo-sala" id="qr-dica">O botão libera quando pelo menos um celular conectar. Quem conectar depois entra na partida sem reiniciar.</p>
+  </section>
+
+  <!-- SELEÇÃO -->
+  <section id="tela-selecao" class="oculto">
+    <h2 class="selecao-titulo" id="selecao-titulo">Jogador 1, escolha seu lutador</h2>
+    <div class="cards" id="cards"></div>
+    <div class="versus-linha" id="versus-linha"></div>
+    <div class="linha-botoes">
+      <button id="btn-lutar" class="primario" disabled>🥊 LUTAR!</button>
+      <button id="btn-selecao-voltar">Voltar</button>
+    </div>
+  </section>
+
+  <!-- LUTA -->
+  <section id="tela-luta" class="oculto">
+    <div class="palco">
+      <canvas id="jogo" width="960" height="540"></canvas>
+      <div class="indicadores" id="indicadores">
+        <span id="ind-j1">Jogador 1</span>
+        <span id="ind-j2">Jogador 2</span>
+      </div>
+      <div class="sobreposicao oculto" id="sobreposicao-fim">
+        <h2 id="texto-vencedor">Você venceu!</h2>
+        <div class="linha-botoes">
+          <button id="btn-revanche" class="primario">Revanche</button>
+          <button id="btn-trocar">Trocar personagens</button>
+          <button id="btn-menu">Menu</button>
+        </div>
+      </div>
+    </div>
+    <div class="rodape-luta">
+      <button class="pequeno" id="btn-pausa">⏸ Pausar (P)</button>
+      <button class="pequeno" id="btn-hitboxes">Caixas de colisão (T)</button>
+      <button class="pequeno" id="btn-sair-luta">Sair da luta</button>
+    </div>
+  </section>
+</main>
+
+<script src="vendor/supabase.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="config.js"></script>
+<script src="rede.js"></script>
+<script src="game.js"></script>
+<script src="host.js"></script>
+</body>
+</html>
