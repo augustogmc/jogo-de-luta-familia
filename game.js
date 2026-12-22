@@ -97,7 +97,7 @@
         alturaRealM: 1.0,
         largura: 88, altura: 118, // hitbox do cachorro grande
         dano: 1.5, velocidade: 1.3, pulo: 1.12, critico: 0.20,
-        uivoFrames: 30, duracaoFrames: 600, reversaoFrames: 66,
+        uivoFrames: 30, duracaoFrames: 600, reversaoFrames: 84,
       },
     },
   };
@@ -308,14 +308,14 @@
   // Golpes: frames a 60fps. banda = altura do golpe medida a partir
   // dos pés (baixo..alto). É isso que faz o soco alto passar por
   // cima do cachorro e de quem agacha.
-  // Golpes ~15% mais longos p/ acompanhar o ritmo mais lento das
-  // animações (startup continua responsivo: leve 5->6 frames).
+  // Golpes bem mais longos p/ acompanhar o ritmo calmo das
+  // animações (input imediato; leve 5->8 frames de startup).
   // Dash e duração do grude ficam fora (números próprios).
   function ritmoGolpes(tabela) {
     Object.keys(tabela).forEach(function (tipo) {
       var g = tabela[tipo];
       ["inicio", "ativo", "fim", "atordoa"].forEach(function (campo) {
-        if (g[campo]) g[campo] = Math.round(g[campo] * 1.15);
+        if (g[campo]) g[campo] = Math.round(g[campo] * 1.6);
       });
     });
     return tabela;
@@ -333,7 +333,7 @@
         // mordida; alcance menor compensa o fechamento de distância
         pesado:  { nome: "Mordida grudenta", inicio: 11, ativo: 6, fim: 20, alcance: 78, bandaBaixo: 28, bandaAlto: 80, dano: 11, empurrao: 9, atordoa: 19,
                    dashFrames: 5, dashVelocidade: 11,
-                   gruda: true, danoInicial: 7, danoTick: 4, ticks: 2, duracaoGrude: 108 },
+                   gruda: true, danoInicial: 7, danoTick: 4, ticks: 2, duracaoGrude: 156 },
         baixo:   { nome: "Mordida",      inicio: 5,  ativo: 4, fim: 9,  alcance: 80, bandaBaixo: 8,  bandaAlto: 48, dano: 6,  empurrao: 4.5, atordoa: 13 },
         varredura:{ nome: "Mordida forte",inicio: 13, ativo: 5, fim: 20, alcance: 88, bandaBaixo: 2,  bandaAlto: 44, dano: 10, empurrao: 8,  atordoa: 17, derruba: true },
         especial:{ nome: "Uivo",         inicio: 8,  ativo: 18, fim: 22, alcance: 86, bandaBaixo: 28, bandaAlto: 90, dano: 17, empurrao: 11, atordoa: 26, avanca: 11, derruba: true },
@@ -351,7 +351,7 @@
         // mordida; alcance menor compensa o fechamento de distância
         pesado:  { nome: "Mordida grudenta", inicio: 11, ativo: 6, fim: 20, alcance: 55, bandaBaixo: 6,  bandaAlto: 38, dano: 11, empurrao: 7,  atordoa: 18,
                    dashFrames: 5, dashVelocidade: 9,
-                   gruda: true, danoInicial: 7, danoTick: 3, ticks: 2, duracaoGrude: 108 },
+                   gruda: true, danoInicial: 7, danoTick: 3, ticks: 2, duracaoGrude: 156 },
         baixo:   { nome: "Mordida",      inicio: 5,  ativo: 4, fim: 9,  alcance: 59, bandaBaixo: 3,  bandaAlto: 27, dano: 6,  empurrao: 3,  atordoa: 12 },
         varredura:{ nome: "Mordida forte",inicio: 13, ativo: 5, fim: 20, alcance: 67, bandaBaixo: 2,  bandaAlto: 24, dano: 10, empurrao: 6,  atordoa: 16, derruba: true },
         // especial do Luke não é golpe: é o uivo que transforma em
@@ -382,22 +382,24 @@
   // pastor, contra qualquer defensor): a câmera dá zoom na
   // mordida e os dois jogadores apertam os botões de golpe
   // repetidamente — defensor p/ se soltar, atacante p/ segurar.
-  // Tetos p/ não virar infinito: extensão máxima de ~0,75s e no
+  // Tetos p/ não virar infinito: extensão máxima de ~1s e no
   // máximo 1 tick de dano extra (só se segurar de verdade).
   // ----------------------------------------------------------
-  // Ritmo geral (pedido do Augusto: "tá muito rápido tudo"):
-  // cadência dos sprites ~25% mais lenta; golpes ~15% mais longos
-  // (ver ritmoGolpes) e andar ~10% mais lento, sem virar lama.
-  var RITMO_ANIM = 1.25;
+  // Ritmo geral (Augusto, 2ª rodada: "ainda achei muito
+  // acelerado tudo"): cadência dos sprites bem mais lenta
+  // (RITMO_ANIM 1.75), golpes mais longos (ver ritmoGolpes) e
+  // andar ~25% mais lento que a versão anterior — luta calma e
+  // legível, quase câmera lenta, com input imediato.
+  var RITMO_ANIM = 1.75;
   var MINI_GRUDE = {
     zoom: 1.7,              // zoom da câmera durante o grude
-    zoomSuavidade: 0.07,    // entrada/saída do zoom mais lenta
-    focoSuavidade: 0.09,
-    defensorCorte: 10,      // frames cortados por aperto do defensor
-    atacanteExtensao: 5,    // frames estendidos por aperto do atacante
-    extensaoMax: 45,        // teto da extensão (~0,75s além da base)
-    tickExtraExtensaoMin: 20, // extensão mínima p/ ganhar o tick extra
-    cpuIntervalo: 17,       // CPU aperta a cada 17 frames (~3,5x/s)
+    zoomSuavidade: 0.045,   // entrada/saída do zoom bem lenta
+    focoSuavidade: 0.06,
+    defensorCorte: 12,      // frames cortados por aperto do defensor
+    atacanteExtensao: 6,    // frames estendidos por aperto do atacante
+    extensaoMax: 60,        // teto da extensão (~1s além da base)
+    tickExtraExtensaoMin: 24, // extensão mínima p/ ganhar o tick extra
+    cpuIntervalo: 24,       // CPU aperta a cada 24 frames (~2,5x/s)
   };
 
   // ----------------------------------------------------------
@@ -456,7 +458,7 @@
   };
   Lutador.prototype.velocidadeAtual = function () {
     var f = this.forma();
-    return this.cfg.velocidade * 0.9 * (f ? f.velocidade : 1); // andar ~10% mais lento (ritmo geral)
+    return this.cfg.velocidade * 0.68 * (f ? f.velocidade : 1); // andar bem mais lento (ritmo geral)
   };
   Lutador.prototype.puloAtual = function () {
     var f = this.forma();
@@ -1105,7 +1107,7 @@
           atacante.iaGrude = MINI_GRUDE.cpuIntervalo / 2;
           defensor.iaGrude = MINI_GRUDE.cpuIntervalo / 2;
         } else if (g.derruba && defensor.noChao()) {
-          defensor.derrubado = 66;
+          defensor.derrubado = 92;
           defensor.atordoado = 0;
         } else {
           defensor.atordoado = g.atordoa;
@@ -1230,7 +1232,7 @@
                         (apertou("especial") ? 1 : 0);
           if (apertos > 0) {
             var idxJogador = l === lutadores[0] ? 0 : 1;
-            grude.pulso[idxJogador] = 12;
+            grude.pulso[idxJogador] = 18;
             grude.treme = 8;
             if (grude.defensor === l) {
               grude.apertosDefensor += apertos;
@@ -1465,19 +1467,22 @@
       // medidor cabo-de-guerra reage com suavidade aos apertos
       var fracaoAlvo = Math.max(0, Math.min(1, grude.tempo /
         (grude.duracaoBase + MINI_GRUDE.extensaoMax)));
-      grude.medidorFracao += (fracaoAlvo - grude.medidorFracao) * 0.08;
+      grude.medidorFracao += (fracaoAlvo - grude.medidorFracao) * 0.05;
       grude.atacante.grudado = Math.max(0, grude.tempo);
       grude.defensor.preso = Math.max(0, grude.tempo);
       if (grude.tempo <= 0) { soltarGrude(true); return; }
-      // ticks por tempo decorrido (1/3 e 2/3): se soltar antes, evita
-      if ((grude.decorrido === 36 || grude.decorrido === 72) && grude.ticks > 0) {
+      // ticks por tempo decorrido (1/3 e 2/3 da base ~2,6s): se
+      // soltar antes, evita o tick
+      var tick1 = Math.round(grude.duracaoBase / 3);
+      var tick2 = Math.round(grude.duracaoBase * 2 / 3);
+      if ((grude.decorrido === tick1 || grude.decorrido === tick2) && grude.ticks > 0) {
         grude.ticks--;
         grude.ticksDados++;
         tickGrude();
-      } else if (grude.decorrido === 108 && grude.tickExtra > 0 &&
+      } else if (grude.decorrido === grude.duracaoBase && grude.tickExtra > 0 &&
                  grude.extensao >= MINI_GRUDE.tickExtraExtensaoMin) {
         // tick extra do mini-jogo: só quem segurou de verdade
-        // (extensão >= 20 frames) ganha, e é no máximo um
+        // (extensão >= 24 frames) ganha, e é no máximo um
         grude.tickExtra--;
         grude.ticksDados++;
         tickGrude();
@@ -1661,19 +1666,19 @@
           // sequência 1->4 (senta, anota, fecha, ergue o pêndulo) e
           // depois alterna os dois últimos; faseFrame conta desde o KO
           var totalV = def.imagens.vitoria.length;
-          var passo = Math.floor(faseFrame / 33);
+          var passo = Math.floor(faseFrame / 46);
           indice = passo < totalV ? passo
-            : totalV - 2 + (Math.floor((faseFrame - totalV * 33) / 60) % 2);
+            : totalV - 2 + (Math.floor((faseFrame - totalV * 46) / 84) % 2);
         } else {
           indice = Math.floor(agora / (150 * RITMO_ANIM)) % def.imagens.vitoria.length;
         }
       } else if (l.revertendo > 0 && def.imagens.reverte) {
-        // reversão: 8 quadros encolhendo nos ~66 frames; a folha já
+        // reversão: 8 quadros encolhendo nos ~84 frames; a folha já
         // encolhe 1,55x-> e a escala 1,0->1,15 faz o yorkshire
         // final pousar perto dos 64 do Luke (def já é a do pastor)
         anim = "reverte";
         var totalRev = (l.cfg.formaPastor &&
-                        l.cfg.formaPastor.reversaoFrames) || 66;
+                        l.cfg.formaPastor.reversaoFrames) || 84;
         var decorridoRev = totalRev - l.revertendo;
         indice = Math.min(def.imagens.reverte.length - 1,
           Math.floor(decorridoRev / (totalRev / def.imagens.reverte.length)));
@@ -1717,7 +1722,7 @@
           var totalQuadros = def.imagens[anim].length;
           var fA = l.ataque.frame;
           if (l.ataque.tipo === "especial") {
-            indice = Math.floor(fA / 5) % totalQuadros;
+            indice = Math.floor(fA / 7) % totalQuadros;
           } else if (totalQuadros >= 5) {
             indice = fA < g.inicio * 0.55 ? 0
               : fA < g.inicio ? 1
@@ -1731,7 +1736,7 @@
           indice = Math.min(totalQuadros - 1, indice);
         } else if (l.ataque.tipo === "especial") {
           anim = "pesado"; // fúria canina: mordidas em ciclo rápido
-          indice = Math.floor(l.ataque.frame / 5) % def.imagens.pesado.length;
+          indice = Math.floor(l.ataque.frame / 7) % def.imagens.pesado.length;
         } else if (l.ataque.tipo === "leve" || l.ataque.tipo === "baixo") {
           // 4 quadros por fase: preparo encolhido, boca aberta no fim
           // da preparação, fechando no auge (frames ativos), volta
@@ -2286,8 +2291,8 @@
         var corPapel = ehAtacante ? "#f97316" : "#22c55e";
         var cx = i === 0 ? 98 : LARGURA - 98;
         var cy = 296;
-        var pulso = grude.pulso[i] / 12; // 1 -> 0 após cada aperto
-        var respiro = 1 + 0.045 * Math.sin(agora / 210 + i * 1.7);
+        var pulso = grude.pulso[i] / 18; // 1 -> 0 após cada aperto
+        var respiro = 1 + 0.045 * Math.sin(agora / 320 + i * 1.7);
         var raio = 56 * respiro * (1 - 0.16 * pulso);
         ctx.save();
         ctx.textAlign = "center";

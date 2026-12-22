@@ -16,13 +16,14 @@ como blocos por enquanto.
 
 ## Regras de combate (novidades)
 
-- **Ritmo geral:** animações ~25% mais lentas, golpes ~15% mais longos
-  e andar ~10% mais lento que a primeira versão — leitura mais calma,
-  sem perder responsividade (o uivo de transformação continua 0,5s).
+- **Ritmo geral:** animações bem mais lentas, golpes bem mais longos
+  e andar bem mais devagar que a primeira versão — luta calma e
+  legível, quase em câmera lenta, com resposta imediata aos comandos
+  (o uivo de transformação continua 0,5s).
 - **Mordida Grudenta (golpe pesado do Luke):** ele dá um **dash rápido
   para a frente** (yorkshire: 45 unidades em 5 frames; pastor: 55) e, se
   acertar um
-  oponente no chão que não esteja defendendo, **gruda nele por ~1,8 segundo**
+  oponente no chão que não esteja defendendo, **gruda nele por ~2,6 segundos**
   sacudindo a cabeça: mordida inicial + 2 ticks de dano. Se errar, o Luke
   fica vulnerável na recuperação; ao soltar, o defensor ganha um breve
   respiro invulnerável.
@@ -33,10 +34,10 @@ como blocos por enquanto.
   F/G ou `,`/`.`; celular: LEVE/PESADO; CPU: indicador dela apertando).
   O **defensor** apertando rápido se solta antes e evita ticks; o
   **atacante** apertando rápido **segura mais** (estende o grude, com
-  teto de ~0,75s extra e no máximo **1 tick de dano extra**). Um
+  teto de ~1s extra e no máximo **1 tick de dano extra**). Um
   **medidor cabo-de-guerra** no centro mostra quem está ganhando, cada
   aperto faz o prompt "apertar" e treme a cena, e o zoom entra e sai
-  devagar. A CPU aperta em ritmo fixo moderado (~3,5×/s), atacando ou
+  devagar. A CPU aperta em ritmo fixo lento (~2,5×/s), atacando ou
   defendendo. Na Bia a arte do grude é específica nas duas formas:
   yorkshire na canela e **pastor grudado na cintura**
   (`sprites/namorada/grudada-pastor_*.png`, sem coleira).
@@ -46,7 +47,7 @@ como blocos por enquanto.
   pela fórmula de proporção, o dobro dos 64 do yorkshire). A **barra
   drena de 100 a 0 em 10 segundos e é o relógio da forma**; durante ela
   o especial não reativa nem a barra recarrega por golpes, e ao zerar
-  ele encolhe de volta com um espirro (reversão animada de ~1,1s,
+  ele encolhe de volta com um espirro (reversão animada de ~1,4s,
   parado e vulnerável, sem cancelar ao apanhar). A ida também é
   animada: o uivo mostra o yorkshire crescendo quadro a quadro até
   virar pastor. Na forma pastor **tudo fica mais
