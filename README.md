@@ -16,7 +16,9 @@ como blocos por enquanto.
 
 ## Regras de combate (novidades)
 
-- **Mordida Grudenta (golpe pesado do Luke):** ele avança e, se acertar um
+- **Mordida Grudenta (golpe pesado do Luke):** ele dá um **dash rápido
+  para a frente** (yorkshire: 45 unidades em 5 frames; pastor: 55) e, se
+  acertar um
   oponente no chão que não esteja defendendo, **gruda nele por ~1 segundo**
   sacudindo a cabeça: mordida inicial + 2 ticks de dano. O defensor se solta
   mais cedo **apertando os botões de golpe repetidamente** (teclado ou
@@ -65,9 +67,11 @@ como blocos por enquanto.
   `devicePixelRatio`), então a proporção entre personagens é a mesma
   no celular (em pé ou deitado), no computador e na TV; girar o
   aparelho no meio da luta não reinicia nada.
-- **Efeitos por personagem:** mordida fecha (mandíbulas + "NHAC!"), mente
-  hipnotiza (espiral roxa), corte risca (arco/slash, reservado para
-  golpes de garra no futuro).
+- **Efeitos por personagem:** a mordida do Luke é **só a arte dos
+  sprites** (sem efeito desenhado por cima; o dash do pesado usa rastro
+  da própria sprite e linhas de velocidade), mente hipnotiza (espiral
+  roxa), corte risca (arco/slash, reservado para golpes de garra no
+  futuro).
 
 Site estático, sem build: HTML/CSS/JS puro. A ponte em tempo real entre
 celular e tela é o **Supabase Realtime** (Broadcast + Presence), um canal

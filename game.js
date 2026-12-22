@@ -312,7 +312,10 @@
       // só reserva: na forma, o botão especial não faz nada.
       return {
         leve:    { nome: "Mordida",      inicio: 5,  ativo: 4, fim: 9,  alcance: 80, bandaBaixo: 30, bandaAlto: 84, dano: 6,  empurrao: 4.5, atordoa: 13 },
-        pesado:  { nome: "Mordida grudenta", inicio: 11, ativo: 6, fim: 20, alcance: 86, bandaBaixo: 28, bandaAlto: 80, dano: 11, empurrao: 9, atordoa: 19, avanca: 6,
+        // dash: 5 frames a 11 un./frame (55 un.) logo antes da
+        // mordida; alcance menor compensa o fechamento de distância
+        pesado:  { nome: "Mordida grudenta", inicio: 11, ativo: 6, fim: 20, alcance: 78, bandaBaixo: 28, bandaAlto: 80, dano: 11, empurrao: 9, atordoa: 19,
+                   dashFrames: 5, dashVelocidade: 11,
                    gruda: true, danoInicial: 7, danoTick: 4, ticks: 2, duracaoGrude: 60 },
         baixo:   { nome: "Mordida",      inicio: 5,  ativo: 4, fim: 9,  alcance: 80, bandaBaixo: 8,  bandaAlto: 48, dano: 6,  empurrao: 4.5, atordoa: 13 },
         varredura:{ nome: "Mordida forte",inicio: 13, ativo: 5, fim: 20, alcance: 88, bandaBaixo: 2,  bandaAlto: 44, dano: 10, empurrao: 8,  atordoa: 17, derruba: true },
@@ -327,7 +330,10 @@
       // distância de centro a centro de antes.
       return {
         leve:    { nome: "Mordida",      inicio: 5,  ativo: 4, fim: 9,  alcance: 59, bandaBaixo: 4,  bandaAlto: 31, dano: 6,  empurrao: 3,  atordoa: 12 },
-        pesado:  { nome: "Mordida grudenta", inicio: 11, ativo: 6, fim: 20, alcance: 65, bandaBaixo: 6,  bandaAlto: 38, dano: 11, empurrao: 7,  atordoa: 18, avanca: 5,
+        // dash: 5 frames a 9 un./frame (45 un.) logo antes da
+        // mordida; alcance menor compensa o fechamento de distância
+        pesado:  { nome: "Mordida grudenta", inicio: 11, ativo: 6, fim: 20, alcance: 55, bandaBaixo: 6,  bandaAlto: 38, dano: 11, empurrao: 7,  atordoa: 18,
+                   dashFrames: 5, dashVelocidade: 9,
                    gruda: true, danoInicial: 7, danoTick: 3, ticks: 2, duracaoGrude: 60 },
         baixo:   { nome: "Mordida",      inicio: 5,  ativo: 4, fim: 9,  alcance: 59, bandaBaixo: 3,  bandaAlto: 27, dano: 6,  empurrao: 3,  atordoa: 12 },
         varredura:{ nome: "Mordida forte",inicio: 13, ativo: 5, fim: 20, alcance: 67, bandaBaixo: 2,  bandaAlto: 24, dano: 10, empurrao: 6,  atordoa: 16, derruba: true },
@@ -670,20 +676,9 @@
       });
     }
 
-    // Abocanhada: mandíbulas que fecham no ponto de contato + "NHAC!".
-    // É o efeito dos golpes de mordida (Luke). O slash continua
-    // existindo para golpes de corte/garra (futura gata Jade).
-    function dispararAbocanhada(x, y, direcao, escala) {
-      efeitos.push({
-        tipo: "abocanhada", x: x, y: y, direcao: direcao,
-        escala: escala || 1, vida: 18, vidaMax: 18,
-        inclinacao: (Math.random() - 0.5) * 0.16,
-      });
-    }
-
     // Espiral de hipnose + balõezinhos de pensamento no ponto de
     // contato. É o efeito dos golpes da psicóloga (mente), sem
-    // slash nem abocanhada.
+    // slash nem efeito de mordida desenhado.
     function dispararMente(x, y, direcao, escala) {
       efeitos.push({
         tipo: "mente", x: x, y: y, direcao: direcao,
@@ -692,14 +687,16 @@
       });
     }
 
-    // Efeito visual do golpe conforme o personagem: mordida fecha
-    // (abocanhada), mente hipnotiza (espiral roxa), corte risca (slash).
+    // Efeito visual do golpe conforme o personagem: a mordida do
+    // Luke é só a arte dos sprites (sem efeito desenhado
+    // por cima — pedido do Augusto), mente hipnotiza (espiral
+    // roxa), corte risca (slash, futuro da gata Jade).
     function dispararEfeitoAtaque(l, raio, cor, escala) {
       var g = l.ataque.golpe;
       var ex = l.x + l.direcao * (l.larguraAtual() / 2 + g.alcance * l.cfg.alcance * 0.6);
       var ey = l.y - (g.bandaBaixo + g.bandaAlto) / 2;
       if (l.cfg.efeitoGolpe === "mordida") {
-        dispararAbocanhada(ex, ey, l.direcao, escala || 1);
+        return; // mordida = só a sprite; impacto genérico fica
       } else if (l.cfg.efeitoGolpe === "mente") {
         dispararMente(ex, ey, l.direcao, escala || 1);
       } else {
@@ -749,7 +746,12 @@
           pose.escalaY = 0.96 + 0.04 * p2;
         }
       } else if (tipo === "pesado" || tipo === "varredura") {
-        if (f < g.inicio) {
+        if (g.dashVelocidade && f >= g.inicio - g.dashFrames && f < g.inicio) {
+          // dash da mordida forte: corpo esticado para a frente
+          pose.dx = 9;
+          pose.escalaX = 1.3;
+          pose.escalaY = 0.9;
+        } else if (f < g.inicio) {
           var q0 = f / g.inicio;
           pose.dx = -10 * q0;
           pose.escalaX = 1 - 0.05 * q0;
@@ -1012,9 +1014,7 @@
         defensor.impulsoX = atacante.direcao * g.empurrao * 0.7;
         explodir(cx, cy, "#93c5fd", 8, 3);
         explodirEstrelas(cx, cy, "#bfdbfe", 5, 3.5);
-        if (atacante.cfg.efeitoGolpe === "mordida") {
-          dispararAbocanhada(cx, cy, atacante.direcao, 0.7);
-        } else if (atacante.cfg.efeitoGolpe === "mente") {
+        if (atacante.cfg.efeitoGolpe === "mente") {
           dispararMente(cx, cy, atacante.direcao, 0.7);
         }
         textos.push({ x: cx, y: cy - 24, texto: "DEFESA", cor: "#93c5fd", vida: 34 });
@@ -1242,6 +1242,28 @@
         if (g.avanca && ativoAgora) {
           l.x += l.direcao * g.avanca;
         }
+        // Dash da mordida forte do Luke: avanço rápido nos frames
+        // logo antes da mordida ativa, parando no contato com o
+        // corpo do oponente (nunca atravessa). Se errar, a
+        // recuperação é a mesma de sempre.
+        var dashAgora = !!(g.dashVelocidade &&
+          fAtk >= g.inicio - g.dashFrames && fAtk < g.inicio);
+        if (dashAgora) {
+          var passoDash = g.dashVelocidade;
+          if (Math.abs(l.y - outro.y) < 90) {
+            var distMinDash = (l.larguraAtual() + outro.larguraAtual()) / 2;
+            var folgaDash = (outro.x - l.x) * l.direcao - distMinDash;
+            passoDash = folgaDash <= 0 ? 0 : Math.min(passoDash, folgaDash);
+          }
+          l.x += l.direcao * passoDash;
+          linhaVelocidade(l, "#e2e8f0");
+          if (fAtk === g.inicio - g.dashFrames) {
+            poeira(l.x, l.direcao, 11); // arranque do dash
+            som(240, 0.1, "triangle", 0.05);
+          } else if (fAtk % 2 === 0) {
+            poeira(l.x, l.direcao, 3);
+          }
+        }
         // --- efeitos visuais do golpe (não mexem em gameplay) ---
         if (fAtk === g.inicio) {
           if (tipoAtk === "leve" || tipoAtk === "baixo") {
@@ -1297,7 +1319,8 @@
           ((tipoR === "leve" || tipoR === "baixo") &&
             fR >= gR.inicio - 1 && fR < gR.inicio + gR.ativo + 3) ||
           ((tipoR === "pesado" || tipoR === "varredura") &&
-            fR >= gR.inicio && fR < gR.inicio + gR.ativo) ||
+            fR >= gR.inicio - (gR.dashFrames || 0) &&
+            fR < gR.inicio + gR.ativo) ||
           (tipoR === "especial" && fR >= gR.inicio && fR < gR.inicio + gR.ativo);
         if (gravar) {
           var quadroR = quadroSprite(l);
@@ -1343,7 +1366,6 @@
       defensor.flash = 6;
       var cx = defensor.x - atacante.direcao * (defensor.larguraAtual() / 2);
       var cy = defensor.y - (atacante.pastor ? 62 : 30);
-      dispararAbocanhada(cx, cy, atacante.direcao, atacante.pastor ? 1.25 : 0.8);
       explodirEstrelas(cx, cy, "#ffffff", 7, 3.6);
       textos.push({ x: cx, y: cy - 34, texto: "-" + dano, cor: "#f87171", vida: 36 });
       som(820, 0.07, "square", 0.1);
@@ -1990,66 +2012,6 @@
           ctx.fillStyle = "#ffffff";
           ctx.globalAlpha *= 0.85;
           ctx.fill();
-        } else if (e.tipo === "abocanhada") {
-          // mandíbulas fechando + NHAC! (mordida, não arranhão)
-          var fecha = Math.min(1, p / 0.42);
-          fecha = 1 - Math.pow(1 - fecha, 3); // easeOut: fecha rápido
-          var abertura = 17 * (1 - fecha) + 2;
-          var pop = 0.72 + 0.42 * Math.min(1, p / 0.3);
-          var alfa = p > 0.68 ? Math.max(0, 1 - (p - 0.68) / 0.32) : 1;
-          ctx.save();
-          ctx.translate(e.x, e.y);
-          ctx.scale(e.direcao * e.escala * pop, e.escala * pop);
-          ctx.rotate(e.inclinacao);
-          ctx.globalAlpha = alfa;
-          ctx.lineJoin = "round";
-          [-1, 1].forEach(function (lado) {
-            // mandíbula (crescente branco com contorno)
-            ctx.beginPath();
-            ctx.moveTo(-30, lado * (6 + abertura * 0.55));
-            ctx.quadraticCurveTo(-2, lado * (36 + abertura), 38, lado * (3 + abertura * 0.35));
-            ctx.quadraticCurveTo(0, lado * (13 + abertura * 0.55), -30, lado * (6 + abertura * 0.55));
-            ctx.closePath();
-            ctx.fillStyle = "#ffffff";
-            ctx.strokeStyle = "#111827";
-            ctx.lineWidth = 3;
-            ctx.shadowColor = "rgba(0,0,0,0.35)";
-            ctx.shadowBlur = 5;
-            ctx.fill();
-            ctx.stroke();
-            ctx.shadowBlur = 0;
-            // dentinhos triangulares apontando para dentro
-            ctx.fillStyle = "#ffffff";
-            [[-14, 11], [0, 13], [14, 12], [27, 9]].forEach(function (dente) {
-              var dx = dente[0];
-              var baseY = lado * (10 + abertura * 0.5 - Math.abs(dx) * 0.12);
-              ctx.beginPath();
-              ctx.moveTo(dx - 5, baseY);
-              ctx.lineTo(dx + 5, baseY);
-              ctx.lineTo(dx, baseY - lado * dente[1]);
-              ctx.closePath();
-              ctx.fill();
-              ctx.strokeStyle = "#111827";
-              ctx.lineWidth = 1.6;
-              ctx.stroke();
-            });
-          });
-          ctx.restore();
-          // NHAC! em quadrinhos (sem espelhar o texto)
-          ctx.save();
-          ctx.translate(e.x + e.direcao * 16 * e.escala, e.y - 50 * e.escala);
-          ctx.rotate(-0.13 + e.inclinacao);
-          var escalaTexto = e.escala * (0.6 + 0.55 * Math.min(1, p / 0.28));
-          ctx.scale(escalaTexto, escalaTexto);
-          ctx.globalAlpha = alfa;
-          ctx.font = "900 31px system-ui, sans-serif";
-          ctx.textAlign = "center";
-          ctx.lineWidth = 6;
-          ctx.strokeStyle = "#111827";
-          ctx.strokeText("NHAC!", 0, 0);
-          ctx.fillStyle = "#facc15";
-          ctx.fillText("NHAC!", 0, 0);
-          ctx.restore();
         } else if (e.tipo === "mente") {
           // espiral de hipnose roxa girando + balõezinhos de pensamento
           var popM = 0.55 + 0.6 * Math.min(1, p / 0.3);
@@ -2245,7 +2207,7 @@
         desenharLutador(lutadores[0]);
         desenharLutador(lutadores[1]);
       }
-      desenharEfeitos(); // abocanhada/slash e linhas de velocidade
+      desenharEfeitos(); // slash/mente e linhas de velocidade
       desenharParticulas(false);
       if (grude) {
         var defGrude = grude.defensor;
