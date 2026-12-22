@@ -23,31 +23,31 @@
       nome: "Você", cor: "#3b82f6", corEscura: "#1d4ed8",
       largura: 56, altura: 150, velocidade: 4.3, pulo: 13.6,
       vida: 100, dano: 1.0, alcance: 1.0, cachorro: false,
-      descricao: "Equilibrado em tudo.",
+      descricao: "Equilibrado em tudo.", efeitoGolpe: "corte",
     },
     namorada: {
       nome: "Namorada", cor: "#ec4899", corEscura: "#be185d",
       largura: 48, altura: 138, velocidade: 5.3, pulo: 14.6,
       vida: 90, dano: 0.85, alcance: 0.92, cachorro: false,
-      descricao: "Rápida, bate e sai.",
+      descricao: "Rápida, bate e sai.", efeitoGolpe: "corte",
     },
     sogro: {
       nome: "Sogro", cor: "#f97316", corEscura: "#c2410c",
       largura: 76, altura: 168, velocidade: 3.2, pulo: 11.6,
       vida: 122, dano: 1.32, alcance: 1.16, cachorro: false,
-      descricao: "Grande, lento e forte.",
+      descricao: "Grande, lento e forte.", efeitoGolpe: "corte",
     },
     pai: {
       nome: "Pai", cor: "#22c55e", corEscura: "#15803d",
       largura: 60, altura: 152, velocidade: 3.9, pulo: 12.6,
       vida: 116, dano: 1.05, alcance: 1.02, cachorro: false,
-      descricao: "Muita vida, aguenta pancada.",
+      descricao: "Muita vida, aguenta pancada.", efeitoGolpe: "corte",
     },
     cachorro: {
       nome: "Luke", cor: "#d6a35c", corEscura: "#a16207",
       largura: 68, altura: 58, velocidade: 6.1, pulo: 15.5,
       vida: 86, dano: 0.9, alcance: 0.78, cachorro: true,
-      descricao: "O yorkshire da família. Baixinho e veloz, morde a canela!",
+      descricao: "O yorkshire da família. Baixinho e veloz, morde a canela — e o golpe forte gruda!", efeitoGolpe: "mordida",
       sprite: "luke",
     },
   };
@@ -109,7 +109,8 @@
     if (cfg.cachorro) {
       return {
         leve:    { nome: "Mordida",      inicio: 5,  ativo: 4, fim: 9,  alcance: 46, bandaBaixo: 6,  bandaAlto: 44, dano: 6,  empurrao: 3,  atordoa: 12 },
-        pesado:  { nome: "Investida",    inicio: 11, ativo: 6, fim: 16, alcance: 52, bandaBaixo: 8,  bandaAlto: 54, dano: 11, empurrao: 7,  atordoa: 18, avanca: 5 },
+        pesado:  { nome: "Mordida grudenta", inicio: 11, ativo: 6, fim: 20, alcance: 52, bandaBaixo: 8,  bandaAlto: 54, dano: 11, empurrao: 7,  atordoa: 18, avanca: 5,
+                   gruda: true, danoInicial: 7, danoTick: 3, ticks: 2, duracaoGrude: 60 },
         baixo:   { nome: "Mordida",      inicio: 5,  ativo: 4, fim: 9,  alcance: 46, bandaBaixo: 4,  bandaAlto: 38, dano: 6,  empurrao: 3,  atordoa: 12 },
         varredura:{ nome: "Mordida forte",inicio: 13, ativo: 5, fim: 20, alcance: 54, bandaBaixo: 2,  bandaAlto: 34, dano: 10, empurrao: 6,  atordoa: 16, derruba: true },
         especial:{ nome: "Fúria canina", inicio: 8,  ativo: 18, fim: 22, alcance: 56, bandaBaixo: 4,  bandaAlto: 60, dano: 17, empurrao: 11, atordoa: 26, avanca: 11, derruba: true },
@@ -148,6 +149,9 @@
     this.derrubado = 0;
     this.flash = 0;
     this.impulsoX = 0;
+    this.grudado = 0;     // frames restantes grudado no oponente (atacante)
+    this.preso = 0;       // frames restantes com o Luke grudado (defensor)
+    this.invulneravel = 0; // respiro depois de se soltar do grude
     this.entradaAnterior = entradaVazia();
     this.iaProximaDecisao = 0;
     this.iaEntrada = entradaVazia();
@@ -178,7 +182,8 @@
     };
   };
   Lutador.prototype.ocupado = function () {
-    return this.ataque || this.atordoado > 0 || this.defendendo > 0 || this.derrubado > 0;
+    return this.ataque || this.atordoado > 0 || this.defendendo > 0 ||
+      this.derrubado > 0 || this.grudado > 0 || this.preso > 0;
   };
 
   function colidem(a, b) {
@@ -214,6 +219,8 @@
     var efeitos = []; // slash (arco de corte) e linhas de velocidade
     var rastros = []; // fantasmas da sprite durante avanços (ghost trail)
     var textos = [];
+    var grude = null; // {atacante, defensor, tempo, ticks} da mordida grudenta
+    var rngCritico = Math.random;
     var mostrarHitboxes = false;
     var pausado = false;
     var rodando = true;
@@ -309,6 +316,31 @@
       });
     }
 
+    // Abocanhada: mandíbulas que fecham no ponto de contato + "NHAC!".
+    // É o efeito dos golpes de mordida (Luke). O slash continua
+    // existindo para golpes de corte/garra (futura gata Jade).
+    function dispararAbocanhada(x, y, direcao, escala) {
+      efeitos.push({
+        tipo: "abocanhada", x: x, y: y, direcao: direcao,
+        escala: escala || 1, vida: 18, vidaMax: 18,
+        inclinacao: (Math.random() - 0.5) * 0.16,
+      });
+    }
+
+    // Efeito visual do golpe conforme o personagem: mordida fecha
+    // (abocanhada), corte risca (slash).
+    function dispararEfeitoAtaque(l, raio, cor, escala) {
+      if (l.cfg.efeitoGolpe === "mordida") {
+        var g = l.ataque.golpe;
+        dispararAbocanhada(
+          l.x + l.direcao * (l.cfg.largura / 2 + g.alcance * l.cfg.alcance * 0.6),
+          l.y - (g.bandaBaixo + g.bandaAlto) / 2,
+          l.direcao, escala || 1);
+      } else {
+        dispararSlash(l, raio, cor);
+      }
+    }
+
     // Linhas de velocidade atrás do corpo em avanço.
     function linhaVelocidade(l, cor) {
       efeitos.push({
@@ -383,6 +415,7 @@
         l.vida = l.vidaMax;
         l.ataque = null; l.atordoado = 0; l.defendendo = 0; l.derrubado = 0;
         l.agachado = false; l.impulsoX = 0; l.flash = 0;
+        l.grudado = 0; l.preso = 0; l.invulneravel = 0;
         l.direcao = i === 0 ? 1 : -1;
       });
       tempo = 60 * 60;
@@ -391,6 +424,7 @@
       anuncio = "ROUND " + round;
       efeitos = [];
       rastros = [];
+      grude = null;
     }
 
     function entradaDe(i) {
@@ -405,6 +439,18 @@
       var outro = lutadores[1 - i];
       var e = eu.iaEntrada;
       if (fase !== "luta") return entradaVazia();
+      if (eu.grudado > 0) return entradaVazia();
+      if (eu.preso > 0) {
+        // se debatendo para soltar o Luke: apertos a cada ~9-14 frames
+        eu.iaEscape = (eu.iaEscape || 0) - 1;
+        if (eu.iaEscape <= 0) {
+          eu.iaEscape = 9 + Math.floor(Math.random() * 6);
+          var deb = entradaVazia();
+          deb.leve = true;
+          return deb;
+        }
+        return entradaVazia();
+      }
       if (eu.iaProximaDecisao > 0) {
         eu.iaProximaDecisao--;
       } else {
@@ -456,7 +502,9 @@
     }
 
     function aplicarGolpe(atacante, defensor) {
+      if (defensor.invulneravel > 0) return; // respiro pós-grude
       var g = atacante.ataque.golpe;
+      var tipoGolpe = atacante.ataque.tipo;
       var caixa = atacante.caixaGolpe();
       var corpo = defensor.caixaCorpo();
       var cx = Math.max(caixa.x, Math.min(corpo.x + corpo.w / 2, caixa.x + caixa.w));
@@ -464,11 +512,14 @@
 
       // Defendendo? Segurando para trás, no chão, sem atacar.
       var entradaDef = defensor.ultimaEntrada || entradaVazia();
-      var segurandoTras = atacante.direcao > 0 ? entradaDef.left : entradaDef.right;
+      var segurandoTras = atacante.direcao > 0 ? entradaDef.right : entradaDef.left;
       var defendendo = segurandoTras && defensor.noChao() && !defensor.ataque &&
         defensor.atordoado <= 0 && defensor.derrubado <= 0;
 
-      var danoBase = g.dano * atacante.cfg.dano;
+      // Mordida grudenta só gruda com o defensor no chão; no ar é
+      // uma investida normal (dano cheio, sem grudar).
+      var vaiGrudar = !!(g.gruda && !defendendo && defensor.noChao());
+      var danoBase = (vaiGrudar ? g.danoInicial : g.dano) * atacante.cfg.dano;
       if (defendendo) {
         var chip = Math.max(1, Math.round(danoBase * 0.1));
         defensor.vida -= chip;
@@ -476,28 +527,57 @@
         defensor.impulsoX = atacante.direcao * g.empurrao * 0.7;
         explodir(cx, cy, "#93c5fd", 8, 3);
         explodirEstrelas(cx, cy, "#bfdbfe", 5, 3.5);
+        if (atacante.cfg.efeitoGolpe === "mordida") {
+          dispararAbocanhada(cx, cy, atacante.direcao, 0.7);
+        }
         textos.push({ x: cx, y: cy - 24, texto: "DEFESA", cor: "#93c5fd", vida: 34 });
         som(500, 0.08, "triangle", 0.08);
         atacante.especial = Math.min(100, atacante.especial + 5);
         defensor.especial = Math.min(100, defensor.especial + 4);
       } else {
-        var dano = Math.round(danoBase);
+        // Crítico: 10% em golpe que acerta (nunca no especial;
+        // na grudenta vale só na mordida inicial, não nos ticks).
+        var critico = tipoGolpe !== "especial" && rngCritico() < 0.10;
+        var dano = Math.round(danoBase * (critico ? 1.5 : 1));
         defensor.vida -= dano;
         defensor.flash = 7;
-        defensor.impulsoX = atacante.direcao * g.empurrao;
-        if (g.derruba && defensor.noChao()) {
+        defensor.impulsoX = vaiGrudar ? 0 : atacante.direcao * g.empurrao;
+        if (vaiGrudar && defensor.vida > 0) {
+          defensor.atordoado = 0;
+          defensor.ataque = null;
+          defensor.preso = g.duracaoGrude;
+          atacante.grudado = g.duracaoGrude;
+          atacante.impulsoX = 0;
+          atacante.vy = 0;
+          atacante.x = defensor.x - atacante.direcao * (defensor.cfg.largura / 2 + 27);
+          atacante.y = defensor.y - 30;
+          grude = { atacante: atacante, defensor: defensor,
+                    tempo: g.duracaoGrude, ticks: g.ticks, decorrido: 0 };
+        } else if (g.derruba && defensor.noChao()) {
           defensor.derrubado = 55;
           defensor.atordoado = 0;
         } else {
           defensor.atordoado = g.atordoa;
           if (!defensor.noChao()) defensor.vy = Math.min(defensor.vy, -4);
         }
-        var tipoGolpe = atacante.ataque.tipo;
         explodir(cx, cy, "#fde047", g.dano >= 11 ? 18 : 10, g.dano >= 11 ? 5.5 : 4);
         explodir(cx, cy, "#ffffff", 6, 3);
         explodirEstrelas(cx, cy, "#ffffff", g.dano >= 11 ? 12 : 9, g.dano >= 11 ? 5 : 4.2);
         explodirEstrelas(cx, cy, "#fde047", 5, 3.2);
-        textos.push({ x: cx, y: cy - 30, texto: "-" + dano, cor: "#f87171", vida: 40 });
+        textos.push({
+          x: cx, y: cy - 30, texto: "-" + dano,
+          cor: critico ? "#facc15" : "#f87171", vida: 40,
+          tamanho: critico ? 32 : 22, contorno: critico,
+        });
+        if (critico) {
+          efeitos.push({ tipo: "estrelaCritica", x: cx, y: cy,
+                         vida: 22, vidaMax: 22, rot: Math.random() * Math.PI });
+          explodirEstrelas(cx, cy, "#facc15", 14, 5.5);
+          textos.push({ x: cx, y: cy - 96, texto: "CRÍTICO!", cor: "#facc15",
+                        vida: 46, tamanho: 30, contorno: true });
+          som(1568, 0.14, "triangle", 0.14);
+          som(2093, 0.2, "sine", 0.12);
+        }
         if (tipoGolpe === "leve" || tipoGolpe === "baixo") {
           som(760, 0.07, "square", 0.11); // mordida/soco rápido: agudo e curto
         } else if (tipoGolpe === "especial") {
@@ -509,11 +589,15 @@
         defensor.especial = Math.min(100, defensor.especial + 8);
       }
       hitstop = g.dano >= 11 ? 7 : 4;
-      var tipoImpacto = atacante.ataque.tipo;
-      if (tipoImpacto === "especial") tremor = Math.max(tremor, 12);
-      else if (tipoImpacto === "pesado" || tipoImpacto === "varredura") tremor = Math.max(tremor, 9);
+      if (tipoGolpe === "especial") tremor = Math.max(tremor, 12);
+      else if (tipoGolpe === "pesado" || tipoGolpe === "varredura") tremor = Math.max(tremor, 9);
       else if (!defendendo) tremor = Math.max(tremor, 2.5);
+      if (typeof critico !== "undefined" && critico) {
+        tremor = Math.max(tremor,
+          (tipoGolpe === "leve" || tipoGolpe === "baixo") ? 8 : 13);
+      }
       atacante.ataque.acertou = true;
+      if (grude && grude.atacante === atacante) atacante.ataque = null;
 
       if (defensor.vida <= 0) {
         defensor.vida = 0;
@@ -534,6 +618,11 @@
       var metade = perdedor.cfg.altura * 0.45;
       perdedor.x = Math.max(BORDA + metade, Math.min(LARGURA - BORDA - metade, perdedor.x));
       perdedor.derrubado = 9999;
+      if (grude) {
+        grude.atacante.grudado = 0;
+        grude.defensor.preso = 0;
+        grude = null;
+      }
     }
 
     function atualizarLutador(l, outro, entrada) {
@@ -544,7 +633,32 @@
       if (l.flash > 0) l.flash--;
       if (l.atordoado > 0) l.atordoado--;
       if (l.defendendo > 0) l.defendendo--;
+      if (l.invulneravel > 0) l.invulneravel--;
       if (l.derrubado > 0 && l.derrubado < 9000) l.derrubado--;
+
+      // Mordida grudenta: atacante preso no defensor; defensor se
+      // debate apertando botões de golpe para encurtar o grude.
+      if (l.grudado > 0 || l.preso > 0) {
+        if (l.preso > 0 && grude && grude.defensor === l) {
+          var apertos = (apertou("leve") ? 1 : 0) +
+                        (apertou("pesado") ? 1 : 0) +
+                        (apertou("especial") ? 1 : 0);
+          if (apertos > 0) {
+            grude.tempo -= 8 * apertos;
+            som(700, 0.05, "triangle", 0.05);
+          }
+        }
+        if (l.grudado > 0 && grude && grude.atacante === l) {
+          var def = grude.defensor;
+          l.x = def.x - l.direcao * (def.cfg.largura / 2 + 27);
+          l.y = def.y - 30;
+          l.vy = 0;
+          l.impulsoX = 0;
+        }
+        l.ultimaEntrada = entrada;
+        l.entradaAnterior = Object.assign({}, entrada);
+        return;
+      }
 
       // virar para o oponente (só livre e no chão)
       if (!l.ocupado() && l.noChao() && fase === "luta") {
@@ -584,12 +698,12 @@
         // --- efeitos visuais do golpe (não mexem em gameplay) ---
         if (fAtk === g.inicio) {
           if (tipoAtk === "leve" || tipoAtk === "baixo") {
-            dispararSlash(l, 44);
+            dispararEfeitoAtaque(l, 44, null, 1);
             som(920, 0.06, "triangle", 0.045); // "snap" da mordida/soco
           } else if (tipoAtk === "especial") {
-            dispararSlash(l, 52, "#fecaca");
+            dispararEfeitoAtaque(l, 52, "#fecaca", 0.95);
           } else {
-            dispararSlash(l, 48);
+            dispararEfeitoAtaque(l, 48, null, 1.12);
             som(330, 0.12, "triangle", 0.05);
           }
           if (g.avanca) poeira(l.x, l.direcao, 11); // arranque
@@ -602,7 +716,7 @@
         if (tipoAtk === "especial" && ativoAgora) {
           furia(l, 2);
           if (fAtk > g.inicio && (fAtk - g.inicio) % 6 === 0) {
-            dispararSlash(l, 50, "#fecaca"); // mordidas repetidas da fúria
+            dispararEfeitoAtaque(l, 50, "#fecaca", 0.85); // mordidas da fúria
           }
         }
         if (g.avanca && fAtk === g.inicio + g.ativo) {
@@ -656,6 +770,58 @@
         }
       }
       l.entradaAnterior = Object.assign({}, entrada);
+    }
+
+    function soltarGrude(comRespiro) {
+      if (!grude) return;
+      var atacante = grude.atacante;
+      var defensor = grude.defensor;
+      grude = null;
+      atacante.grudado = 0;
+      atacante.atordoado = Math.max(atacante.atordoado, 14); // cai e se recupera
+      atacante.vy = 0;
+      defensor.preso = 0;
+      if (comRespiro) defensor.invulneravel = 45;
+      poeira(atacante.x, atacante.direcao, 7);
+      som(420, 0.09, "triangle", 0.07);
+    }
+
+    function tickGrude() {
+      var atacante = grude.atacante;
+      var defensor = grude.defensor;
+      var g = atacante.golpes.pesado;
+      var dano = Math.round(g.danoTick * atacante.cfg.dano);
+      defensor.vida -= dano;
+      defensor.flash = 6;
+      var cx = defensor.x - atacante.direcao * (defensor.cfg.largura / 2);
+      var cy = defensor.y - 42;
+      dispararAbocanhada(cx, cy, atacante.direcao, 0.8);
+      explodirEstrelas(cx, cy, "#ffffff", 7, 3.6);
+      textos.push({ x: cx, y: cy - 34, texto: "-" + dano, cor: "#f87171", vida: 36 });
+      som(820, 0.07, "square", 0.1);
+      tremor = Math.max(tremor, 4);
+      atacante.especial = Math.min(100, atacante.especial + 4);
+      defensor.especial = Math.min(100, defensor.especial + 5);
+      if (defensor.vida <= 0) {
+        defensor.vida = 0;
+        var vencedor = atacante === lutadores[0] ? 0 : 1;
+        soltarGrude(false);
+        encerrarRound(vencedor, "K.O.!");
+      }
+    }
+
+    function atualizarGrude() {
+      if (!grude) return;
+      grude.tempo--;
+      grude.decorrido++;
+      grude.atacante.grudado = Math.max(0, grude.tempo);
+      grude.defensor.preso = Math.max(0, grude.tempo);
+      if (grude.tempo <= 0) { soltarGrude(true); return; }
+      // ticks por tempo decorrido (1/3 e 2/3): se soltar antes, evita
+      if ((grude.decorrido === 20 || grude.decorrido === 40) && grude.ticks > 0) {
+        grude.ticks--;
+        tickGrude();
+      }
     }
 
     function passo() {
@@ -718,6 +884,7 @@
       var entradas = [entradaDe(0), entradaDe(1)];
       atualizarLutador(lutadores[0], lutadores[1], entradas[0]);
       atualizarLutador(lutadores[1], lutadores[0], entradas[1]);
+      if (grude) { atualizarGrude(); return; }
 
       // corpos não se atravessam
       var a = lutadores[0], b = lutadores[1];
@@ -772,7 +939,9 @@
       } else if ((fase === "ko" || fase === "fim") && l.vida > 0) {
         anim = "vitoria";
         indice = Math.floor(agora / 150) % def.imagens.vitoria.length;
-      } else if (l.atordoado > 0) {
+      } else if (l.grudado > 0) {
+        anim = "pesado"; indice = 2; // mordendo, sacudindo a cabeça
+      } else if (l.preso > 0 || l.atordoado > 0) {
         anim = "apanhando";
         indice = Math.floor(agora / 130) % def.imagens.apanhando.length;
       } else if (l.ataque) {
@@ -824,6 +993,7 @@
       // ancora nos pés: squash & stretch não descola do chão
       ctx.translate(typeof op.x === "number" ? op.x : l.x,
                     typeof op.y === "number" ? op.y : l.y);
+      if (op.rotacao) ctx.rotate(op.rotacao);
       ctx.scale((op.direcao || l.direcao) * (op.escalaX || 1), op.escalaY || 1);
       if (op.filtro) ctx.filter = op.filtro;
       else if (l && l.flash > 0) ctx.filter = "brightness(2.4) saturate(0.15)";
@@ -881,10 +1051,19 @@
       if (l.ataque && l.ataque.tipo === "especial") desenharAura(l, quadro);
       if (quadro) {
         var pose = poseAtaque(l);
+        var sacX = 0, sacY = 0, sacRot = 0;
+        if (l.grudado > 0) {
+          var agoraSac = performance.now();
+          sacX = Math.sin(agoraSac / 26) * 4;
+          sacY = Math.cos(agoraSac / 21) * 2.5;
+          sacRot = Math.sin(agoraSac / 30) * 0.07;
+        }
         desenharSprite(l, quadro, {
-          x: l.x + pose.dx * l.direcao,
+          x: l.x + pose.dx * l.direcao + sacX,
+          y: l.y + sacY,
           escalaX: pose.escalaX,
           escalaY: pose.escalaY,
+          rotacao: sacRot,
         });
       } else if (l.derrubado > 0) {
         // caído de lado
@@ -1062,6 +1241,88 @@
           ctx.fillStyle = "#ffffff";
           ctx.globalAlpha *= 0.85;
           ctx.fill();
+        } else if (e.tipo === "abocanhada") {
+          // mandíbulas fechando + NHAC! (mordida, não arranhão)
+          var fecha = Math.min(1, p / 0.42);
+          fecha = 1 - Math.pow(1 - fecha, 3); // easeOut: fecha rápido
+          var abertura = 17 * (1 - fecha) + 2;
+          var pop = 0.72 + 0.42 * Math.min(1, p / 0.3);
+          var alfa = p > 0.68 ? Math.max(0, 1 - (p - 0.68) / 0.32) : 1;
+          ctx.save();
+          ctx.translate(e.x, e.y);
+          ctx.scale(e.direcao * e.escala * pop, e.escala * pop);
+          ctx.rotate(e.inclinacao);
+          ctx.globalAlpha = alfa;
+          ctx.lineJoin = "round";
+          [-1, 1].forEach(function (lado) {
+            // mandíbula (crescente branco com contorno)
+            ctx.beginPath();
+            ctx.moveTo(-30, lado * (6 + abertura * 0.55));
+            ctx.quadraticCurveTo(-2, lado * (36 + abertura), 38, lado * (3 + abertura * 0.35));
+            ctx.quadraticCurveTo(0, lado * (13 + abertura * 0.55), -30, lado * (6 + abertura * 0.55));
+            ctx.closePath();
+            ctx.fillStyle = "#ffffff";
+            ctx.strokeStyle = "#111827";
+            ctx.lineWidth = 3;
+            ctx.shadowColor = "rgba(0,0,0,0.35)";
+            ctx.shadowBlur = 5;
+            ctx.fill();
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+            // dentinhos triangulares apontando para dentro
+            ctx.fillStyle = "#ffffff";
+            [[-14, 11], [0, 13], [14, 12], [27, 9]].forEach(function (dente) {
+              var dx = dente[0];
+              var baseY = lado * (10 + abertura * 0.5 - Math.abs(dx) * 0.12);
+              ctx.beginPath();
+              ctx.moveTo(dx - 5, baseY);
+              ctx.lineTo(dx + 5, baseY);
+              ctx.lineTo(dx, baseY - lado * dente[1]);
+              ctx.closePath();
+              ctx.fill();
+              ctx.strokeStyle = "#111827";
+              ctx.lineWidth = 1.6;
+              ctx.stroke();
+            });
+          });
+          ctx.restore();
+          // NHAC! em quadrinhos (sem espelhar o texto)
+          ctx.save();
+          ctx.translate(e.x + e.direcao * 16 * e.escala, e.y - 50 * e.escala);
+          ctx.rotate(-0.13 + e.inclinacao);
+          var escalaTexto = e.escala * (0.6 + 0.55 * Math.min(1, p / 0.28));
+          ctx.scale(escalaTexto, escalaTexto);
+          ctx.globalAlpha = alfa;
+          ctx.font = "900 31px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.lineWidth = 6;
+          ctx.strokeStyle = "#111827";
+          ctx.strokeText("NHAC!", 0, 0);
+          ctx.fillStyle = "#facc15";
+          ctx.fillText("NHAC!", 0, 0);
+          ctx.restore();
+        } else if (e.tipo === "estrelaCritica") {
+          var popC = 0.5 + 0.75 * Math.min(1, p / 0.32);
+          ctx.translate(e.x, e.y);
+          ctx.rotate(e.rot + p * 1.4);
+          ctx.scale(popC, popC);
+          ctx.globalAlpha = p > 0.55 ? Math.max(0, 1 - (p - 0.55) / 0.45) : 1;
+          ctx.fillStyle = "#facc15";
+          ctx.strokeStyle = "#b45309";
+          ctx.lineWidth = 2.5;
+          ctx.shadowColor = "#facc15";
+          ctx.shadowBlur = 18;
+          ctx.beginPath();
+          for (var iC = 0; iC < 16; iC++) {
+            var raioC = iC % 2 === 0 ? 46 : 19;
+            var angC = iC * Math.PI / 8;
+            var pxC = Math.cos(angC) * raioC;
+            var pyC = Math.sin(angC) * raioC;
+            if (iC === 0) ctx.moveTo(pxC, pyC); else ctx.lineTo(pxC, pyC);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
         } else if (e.tipo === "velocidade") {
           ctx.globalAlpha = (e.vida / e.vidaMax) * 0.55;
           ctx.strokeStyle = e.cor;
@@ -1151,16 +1412,40 @@
 
       desenharParticulas(true); // poeira atrás dos lutadores
       desenharRastros();
-      desenharLutador(lutadores[0]);
-      desenharLutador(lutadores[1]);
-      desenharEfeitos(); // slash e linhas de velocidade na frente
+      if (grude) {
+        desenharLutador(grude.defensor);
+        desenharLutador(grude.atacante); // Luke grudado por cima
+      } else {
+        desenharLutador(lutadores[0]);
+        desenharLutador(lutadores[1]);
+      }
+      desenharEfeitos(); // abocanhada/slash e linhas de velocidade
       desenharParticulas(false);
+      if (grude) {
+        var defGrude = grude.defensor;
+        ctx.save();
+        ctx.globalAlpha = 0.72 + 0.28 * Math.sin(performance.now() / 110);
+        ctx.font = "900 21px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        var dicaY = defGrude.y - defGrude.alturaAtual() - 52;
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = "#111827";
+        ctx.strokeText("Aperte os botões!", defGrude.x, dicaY);
+        ctx.fillStyle = "#fde047";
+        ctx.fillText("Aperte os botões!", defGrude.x, dicaY);
+        ctx.restore();
+      }
 
       textos.forEach(function (t) {
         ctx.globalAlpha = Math.max(0, Math.min(1, t.vida / 22));
-        ctx.fillStyle = t.cor;
-        ctx.font = "bold 22px system-ui, sans-serif";
+        ctx.font = "900 " + (t.tamanho || 22) + "px system-ui, sans-serif";
         ctx.textAlign = "center";
+        if (t.contorno) {
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = "#111827";
+          ctx.strokeText(t.texto, t.x, t.y);
+        }
+        ctx.fillStyle = t.cor;
         ctx.fillText(t.texto, t.x, t.y);
       });
       ctx.globalAlpha = 1;
@@ -1276,6 +1561,8 @@
       },
       // ganchos de teste/validação
       _lutadores: lutadores,
+      _definirRngCritico: function (fn) { rngCritico = fn || Math.random; },
+      _grude: function () { return grude; },
       _definirFase: function (novaFase) {
         fase = novaFase; faseFrame = 0;
         if (novaFase === "luta") anuncio = "";

@@ -13,6 +13,21 @@ O Luke já tem sprites de verdade; os demais seguem como blocos por enquanto.
 - Também funciona **1P contra o computador** e **2P no mesmo teclado**
   (P1: A/D/W/S + F/G/H · P2: setas + `,` `.` `/` · `T` hitboxes · `P` pausa).
 
+## Regras de combate (novidades)
+
+- **Mordida Grudenta (golpe pesado do Luke):** ele avança e, se acertar um
+  oponente no chão que não esteja defendendo, **gruda nele por ~1 segundo**
+  sacudindo a cabeça: mordida inicial + 2 ticks de dano. O defensor se solta
+  mais cedo **apertando os botões de golpe repetidamente** (teclado ou
+  celular) e evita os ticks restantes. Se errar, o Luke fica vulnerável na
+  recuperação; ao soltar, o defensor ganha um breve respiro invulnerável.
+  A CPU também usa a grudenta e também se debate para sair.
+- **Crítico:** todo golpe que acerta (não em defesa) tem **10% de chance**
+  de causar **1,5× de dano**, com estrela dourada e texto "CRÍTICO!". Não
+  vale no especial nem nos ticks da grudenta (vale na mordida inicial).
+- **Efeitos por personagem:** mordida fecha (mandíbulas + "NHAC!"), corte
+  risca (arco/slash, reservado para golpes de garra no futuro).
+
 Site estático, sem build: HTML/CSS/JS puro. A ponte em tempo real entre
 celular e tela é o **Supabase Realtime** (Broadcast + Presence), um canal
 por sala. Hospedagem gratuita: **Vercel + Supabase**.
