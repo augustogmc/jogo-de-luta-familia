@@ -73,7 +73,7 @@
                 "andar_04.png", "andar_05.png", "andar_06.png"],
         pular: ["pular_01.png"],
         leve: ["mordida_leve_01.png", "mordida_leve_02.png",
-               "mordida_leve_03.png"],
+               "mordida_leve_03.png", "mordida_leve_04.png"],
         pesado: ["mordida_pesada_01.png", "mordida_pesada_02.png",
                  "mordida_pesada_03.png", "mordida_pesada_04.png",
                  "mordida_pesada_05.png"],
@@ -781,10 +781,13 @@
           anim = "pesado"; // fúria canina: mordidas em ciclo rápido
           indice = Math.floor(l.ataque.frame / 4) % def.imagens.pesado.length;
         } else if (l.ataque.tipo === "leve" || l.ataque.tipo === "baixo") {
-          // 3 quadros por fase: preparo, mordida (ativos), recuperação
+          // 4 quadros por fase: preparo encolhido, boca aberta no fim
+          // da preparação, fechando no auge (frames ativos), volta
           anim = "leve";
-          indice = l.ataque.frame < g.inicio ? 0
-            : l.ataque.frame < g.inicio + g.ativo ? 1 : 2;
+          var fL = l.ataque.frame;
+          indice = fL < g.inicio - 2 ? 0
+            : fL < g.inicio ? 1
+            : fL < g.inicio + g.ativo ? 2 : 3;
           indice = Math.min(def.imagens.leve.length - 1, indice);
         } else {
           // 5 quadros por fase: preparo, arranque, impacto, pouso, volta

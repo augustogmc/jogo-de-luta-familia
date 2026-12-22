@@ -1,6 +1,6 @@
 // Service worker simples: rede primeiro (config.js sempre fresco),
 // cache como reserva para abrir o controle mesmo com sinal fraco.
-var CACHE = "luta-familia-v4";
+var CACHE = "luta-familia-v5";
 var ARQUIVOS = [
   "./", "./index.html", "./controle.html",
   "./style.css", "./controle.css",
@@ -32,6 +32,7 @@ var ARQUIVOS = [
   "./sprites/luke/mordida_leve_01.png",
   "./sprites/luke/mordida_leve_02.png",
   "./sprites/luke/mordida_leve_03.png",
+  "./sprites/luke/mordida_leve_04.png",
   "./sprites/luke/mordida_pesada_01.png",
   "./sprites/luke/mordida_pesada_02.png",
   "./sprites/luke/mordida_pesada_03.png",
