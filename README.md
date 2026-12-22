@@ -20,11 +20,23 @@ como blocos por enquanto.
   para a frente** (yorkshire: 45 unidades em 5 frames; pastor: 55) e, se
   acertar um
   oponente no chão que não esteja defendendo, **gruda nele por ~1 segundo**
-  sacudindo a cabeça: mordida inicial + 2 ticks de dano. O defensor se solta
-  mais cedo **apertando os botões de golpe repetidamente** (teclado ou
-  celular) e evita os ticks restantes. Se errar, o Luke fica vulnerável na
-  recuperação; ao soltar, o defensor ganha um breve respiro invulnerável.
-  A CPU também usa a grudenta e também se debate para sair.
+  sacudindo a cabeça: mordida inicial + 2 ticks de dano. Se errar, o Luke
+  fica vulnerável na recuperação; ao soltar, o defensor ganha um breve
+  respiro invulnerável.
+- **Mini-jogo do grude:** grudou, a **câmera dá zoom (~1,7×)
+  centralizando na mordida** e aparece um **botão grande pulsando de
+  cada lado** — Jogador 1 à esquerda, Jogador 2 à direita — mostrando a
+  tecla/botão que cada um deve **apertar repetidamente** (teclado:
+  F/G ou `,`/`.`; celular: LEVE/PESADO; CPU: indicador dela apertando).
+  O **defensor** apertando rápido se solta antes e evita ticks; o
+  **atacante** apertando rápido **segura mais** (estende o grude, com
+  teto de ~0,5s extra e no máximo **1 tick de dano extra**). Um
+  **medidor cabo-de-guerra** no centro mostra quem está ganhando, cada
+  aperto faz o prompt "apertar" e treme a cena, e o zoom volta suave ao
+  soltar. A CPU aperta em ritmo fixo moderado (5×/s), atacando ou
+  defendendo. Na Bia a arte do grude é específica nas duas formas:
+  yorkshire na canela e **pastor grudado na cintura**
+  (`sprites/namorada/grudada-pastor_*.png`, sem coleira).
 - **Transformação do Luke (especial de uivo):** com a barra de especial
   cheia, o botão especial faz o Luke **uivar por ~0,5 segundo** (lua cheia
   no fundo) e se transformar num **pastor alemão de 1m** (visual 128

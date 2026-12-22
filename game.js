@@ -245,6 +245,8 @@
         derrubado: [[84, 15], [141, 0], [141, 0]],
         levantando: [[81, -4], [59, -6]],
         ko: [202, -4], vitoria: [114, 1], grudada: [77, -3],
+        // grudada-pastor: base larga (pastor + Bia), medida por quadro
+        "grudada-pastor": [[128, -6], [124, 6], [138, 6], [148, -2]],
       },
       mapaAtaque: {
         leve: "leve", baixo: "regressao", pesado: "pesado",
@@ -277,6 +279,9 @@
         // o Luke desenhado por cima quando ela é a defensora
         grudada: ["grudada_01.png", "grudada_02.png",
                   "grudada_03.png", "grudada_04.png"],
+        // pastor alemão grudado na cintura dela (mini-jogo do grude)
+        "grudada-pastor": ["grudada-pastor_01.png", "grudada-pastor_02.png",
+                           "grudada-pastor_03.png", "grudada-pastor_04.png"],
       },
     },
   };
@@ -359,6 +364,23 @@
   function entradaVazia() {
     return { left: false, right: false, up: false, down: false, leve: false, pesado: false, especial: false };
   }
+
+  // ----------------------------------------------------------
+  // MINI-JOGO DO GRUDE (mordida grudenta do Luke, yorkshire ou
+  // pastor, contra qualquer defensor): a câmera dá zoom na
+  // mordida e os dois jogadores apertam os botões de golpe
+  // repetidamente — defensor p/ se soltar, atacante p/ segurar.
+  // Tetos p/ não virar infinito: extensão máxima de ~0,5s e no
+  // máximo 1 tick de dano extra (só se segurar de verdade).
+  // ----------------------------------------------------------
+  var MINI_GRUDE = {
+    zoom: 1.7,              // zoom da câmera durante o grude
+    defensorCorte: 8,       // frames cortados por aperto do defensor
+    atacanteExtensao: 4,    // frames estendidos por aperto do atacante
+    extensaoMax: 30,        // teto da extensão (~0,5s além da base)
+    tickExtraExtensaoMin: 12, // extensão mínima p/ ganhar o tick extra
+    cpuIntervalo: 12,       // CPU aperta a cada 12 frames (5x/s)
+  };
 
   // ----------------------------------------------------------
   function Lutador(chave, x, direcao) {
@@ -534,6 +556,15 @@
     ];
     var cpu = (opcoes.cpu || [false, true]).slice();
     var fontes = opcoes.fontes || [null, null];
+    // tipo de entrada de cada jogador p/ os prompts do mini-jogo
+    // do grude mostrarem o botão certo: "teclado" | "celular" | "cpu"
+    var fontesTipo = (opcoes.fontesTipo || []).slice();
+    [0, 1].forEach(function (i) {
+      if (!fontesTipo[i]) fontesTipo[i] = cpu[i] ? "cpu" : "teclado";
+    });
+    // câmera do mini-jogo do grude: zoom/foco suavizados (só visual;
+    // física e hitboxes continuam em unidades lógicas da arena)
+    var camera = { zoom: 1, focoX: LARGURA / 2, focoY: ALTURA / 2 };
 
     var fase = "intro"; // intro | luta | ko | fim
     var faseFrame = 0;
@@ -810,19 +841,20 @@
       var outro = lutadores[1 - i];
       var e = eu.iaEntrada;
       if (fase !== "luta") return entradaVazia();
-      if (eu.grudado > 0) return entradaVazia();
-      if (eu.uivando > 0) return entradaVazia(); // uivando: parado
-      if (eu.preso > 0) {
-        // se debatendo para soltar o Luke: apertos a cada ~9-14 frames
-        eu.iaEscape = (eu.iaEscape || 0) - 1;
-        if (eu.iaEscape <= 0) {
-          eu.iaEscape = 9 + Math.floor(Math.random() * 6);
+      if (eu.grudado > 0 || eu.preso > 0) {
+        // mini-jogo do grude: CPU aperta em ritmo fixo moderado
+        // (a cada 12 frames), tanto segurando quanto se soltando —
+        // nem perfeito nem parado
+        eu.iaGrude = (eu.iaGrude || 0) - 1;
+        if (eu.iaGrude <= 0) {
+          eu.iaGrude = MINI_GRUDE.cpuIntervalo;
           var deb = entradaVazia();
           deb.leve = true;
           return deb;
         }
         return entradaVazia();
       }
+      if (eu.uivando > 0) return entradaVazia(); // uivando: parado
       if (eu.iaProximaDecisao > 0) {
         eu.iaProximaDecisao--;
       } else {
@@ -1042,7 +1074,14 @@
           atacante.x = posGrude.x;
           atacante.y = posGrude.y;
           grude = { atacante: atacante, defensor: defensor,
-                    tempo: g.duracaoGrude, ticks: g.ticks, decorrido: 0 };
+                    tempo: g.duracaoGrude, duracaoBase: g.duracaoGrude,
+                    ticks: g.ticks, ticksDados: 0, tickExtra: 1,
+                    decorrido: 0, extensao: 0,
+                    apertosAtacante: 0, apertosDefensor: 0,
+                    pulso: [0, 0], treme: 0 };
+          // CPU começa a apertar meio intervalo depois (ritmo fixo)
+          atacante.iaGrude = MINI_GRUDE.cpuIntervalo / 2;
+          defensor.iaGrude = MINI_GRUDE.cpuIntervalo / 2;
         } else if (g.derruba && defensor.noChao()) {
           defensor.derrubado = 55;
           defensor.atordoado = 0;
@@ -1159,16 +1198,30 @@
         return;
       }
 
-      // Mordida grudenta: atacante preso no defensor; defensor se
-      // debate apertando botões de golpe para encurtar o grude.
+      // Mini-jogo do grude: defensor aperta p/ se soltar (corta
+      // tempo), atacante aperta p/ segurar (estende, com teto).
+      // Cada aperto válido pulsa o prompt do jogador e treme a cena.
       if (l.grudado > 0 || l.preso > 0) {
-        if (l.preso > 0 && grude && grude.defensor === l) {
+        if (grude && (grude.defensor === l || grude.atacante === l)) {
           var apertos = (apertou("leve") ? 1 : 0) +
                         (apertou("pesado") ? 1 : 0) +
                         (apertou("especial") ? 1 : 0);
           if (apertos > 0) {
-            grude.tempo -= 8 * apertos;
-            som(700, 0.05, "triangle", 0.05);
+            var idxJogador = l === lutadores[0] ? 0 : 1;
+            grude.pulso[idxJogador] = 8;
+            grude.treme = 6;
+            if (grude.defensor === l) {
+              grude.apertosDefensor += apertos;
+              grude.tempo -= MINI_GRUDE.defensorCorte * apertos;
+              som(700, 0.05, "triangle", 0.05);
+            } else {
+              grude.apertosAtacante += apertos;
+              var extensaoNova = Math.min(MINI_GRUDE.extensaoMax,
+                grude.extensao + MINI_GRUDE.atacanteExtensao * apertos);
+              grude.tempo += extensaoNova - grude.extensao;
+              grude.extensao = extensaoNova;
+              som(320, 0.06, "square", 0.05); // rosnado de quem segura
+            }
           }
         }
         if (l.grudado > 0 && grude && grude.atacante === l) {
@@ -1384,14 +1437,45 @@
       if (!grude) return;
       grude.tempo--;
       grude.decorrido++;
+      if (grude.pulso[0] > 0) grude.pulso[0]--;
+      if (grude.pulso[1] > 0) grude.pulso[1]--;
+      if (grude.treme > 0) grude.treme--;
       grude.atacante.grudado = Math.max(0, grude.tempo);
       grude.defensor.preso = Math.max(0, grude.tempo);
       if (grude.tempo <= 0) { soltarGrude(true); return; }
       // ticks por tempo decorrido (1/3 e 2/3): se soltar antes, evita
       if ((grude.decorrido === 20 || grude.decorrido === 40) && grude.ticks > 0) {
         grude.ticks--;
+        grude.ticksDados++;
+        tickGrude();
+      } else if (grude.decorrido === 60 && grude.tickExtra > 0 &&
+                 grude.extensao >= MINI_GRUDE.tickExtraExtensaoMin) {
+        // tick extra do mini-jogo: só quem segurou de verdade
+        // (extensão >= 12 frames) ganha, e é no máximo um
+        grude.tickExtra--;
+        grude.ticksDados++;
         tickGrude();
       }
+    }
+
+    // Câmera do mini-jogo: zoom suave centralizando na mordida
+    // durante o grude, voltando suave ao soltar. Só desenho.
+    function atualizarCamera() {
+      var zoomAlvo = 1, focoXAlvo = LARGURA / 2, focoYAlvo = ALTURA / 2;
+      if (grude) {
+        zoomAlvo = MINI_GRUDE.zoom;
+        focoXAlvo = (grude.atacante.x + grude.defensor.x) / 2;
+        focoYAlvo = grude.defensor.y - grude.defensor.alturaAtual() * 0.45;
+        // foco preso p/ a vista ampliada não sair da arena
+        var meiaVistaX = LARGURA / (2 * zoomAlvo);
+        var meiaVistaY = ALTURA / (2 * zoomAlvo);
+        focoXAlvo = Math.max(meiaVistaX, Math.min(LARGURA - meiaVistaX, focoXAlvo));
+        focoYAlvo = Math.max(meiaVistaY, Math.min(ALTURA - meiaVistaY, focoYAlvo));
+      }
+      camera.zoom += (zoomAlvo - camera.zoom) * 0.12;
+      if (Math.abs(zoomAlvo - camera.zoom) < 0.005) camera.zoom = zoomAlvo;
+      camera.focoX += (focoXAlvo - camera.focoX) * 0.15;
+      camera.focoY += (focoYAlvo - camera.focoY) * 0.15;
     }
 
     function passo() {
@@ -1413,6 +1497,7 @@
       rastros = rastros.filter(function (r) { r.vida--; return r.vida > 0; });
       textos = textos.filter(function (t) { t.y -= 0.8; t.vida--; return t.vida > 0; });
       if (tremor > 0) tremor *= 0.82;
+      atualizarCamera(); // zoom do mini-jogo anda mesmo no hitstop
 
       if (hitstop > 0) { hitstop--; return; }
 
@@ -1583,11 +1668,16 @@
         }
       } else if (l.grudado > 0) {
         anim = "pesado"; indice = 2; // mordendo, sacudindo a cabeça
-      } else if (l.preso > 0 && def.imagens.grudada) {
-        // arte específica do grude (psicóloga com o Luke na canela):
-        // loop dela se debatendo; o Luke não é desenhado separado
-        anim = "grudada";
-        indice = Math.floor(agora / 140) % def.imagens.grudada.length;
+      } else if (l.preso > 0 && (def.imagens.grudada ||
+                 def.imagens["grudada-pastor"])) {
+        // arte específica do grude: yorkshire na canela (grudada) ou
+        // pastor na cintura (grudada-pastor); o Luke não é desenhado
+        // separado. Sem a arte da forma, cai p/ apanhando + Luke por cima.
+        var pastorGrudado = !!(grude && grude.atacante.pastor);
+        anim = pastorGrudado && def.imagens["grudada-pastor"]
+          ? "grudada-pastor"
+          : !pastorGrudado && def.imagens.grudada ? "grudada" : "apanhando";
+        indice = Math.floor(agora / 140) % def.imagens[anim].length;
       } else if (l.preso > 0 || l.atordoado > 0) {
         anim = "apanhando";
         indice = Math.floor(agora / 130) % def.imagens.apanhando.length;
@@ -1659,18 +1749,21 @@
       // na arte da grudada o cachorro fica à esquerda dela; espelha
       // ao contrário da direção dela p/ ele ficar do lado do Luke
       return { img: img, def: def, anim: anim, indice: indice,
-               escala: escalaQuadro, espelhar: anim === "grudada" };
+               escala: escalaQuadro,
+               espelhar: anim === "grudada" || anim === "grudada-pastor" };
     }
 
     // Defensor com arte específica de grude dispensa desenhar o Luke
     // por cima (ele já está na sprite dela).
     function grudeComArtePropria() {
       if (!grude) return false;
-      // arte da grudada traz o Luke pequeno na canela; se quem
-      // grudou é o pastor, desenha o pastor por cima normalmente
-      if (grude.atacante.pastor) return false;
       var sprite = grude.defensor.cfg.sprite;
-      return !!(sprite && SPRITES[sprite] && SPRITES[sprite].imagens.grudada);
+      if (!sprite || !SPRITES[sprite]) return false;
+      // yorkshire usa grudada (canela); pastor usa grudada-pastor
+      // (cintura). Sem a arte da forma, desenha o Luke por cima.
+      return grude.atacante.pastor
+        ? !!SPRITES[sprite].imagens["grudada-pastor"]
+        : !!SPRITES[sprite].imagens.grudada;
     }
 
     // op: {x, y, direcao, escalaX, escalaY, alfa, filtro}
@@ -1760,7 +1853,8 @@
       }
       var direcaoDesenho = quadro && quadro.espelhar ? -l.direcao : l.direcao;
       var centro = l.x + (desloc + (pose ? pose.dx : 0)) * direcaoDesenho;
-      if (l.preso > 0 && !(quadro && quadro.anim === "grudada")) {
+      if (l.preso > 0 && !(quadro && (quadro.anim === "grudada" ||
+                                      quadro.anim === "grudada-pastor"))) {
         var pastorGrudado = !!(grude && grude.atacante.pastor);
         largura += pastorGrudado ? 48 : 26;
         centro += l.direcao * (pastorGrudado ? 18 : 10);
@@ -2150,21 +2244,178 @@
       });
     }
 
+    // Prompts + medidor do mini-jogo do grude, desenhados no espaço
+    // do HUD (fora do zoom da câmera): botão do Jogador 1 à
+    // ESQUERDA e do Jogador 2 à DIREITA, grandes e pulsando, com a
+    // tecla/botão que cada um aperta repetidamente. Cada aperto
+    // válido "aperta" o prompt (escala + flash). No meio, o
+    // medidor cabo-de-guerra: marcador p/ o lado do defensor =
+    // soltando, p/ o lado do atacante = segurando.
+    function desenharMiniGrude() {
+      if (!grude) return;
+      var agora = performance.now();
+      [0, 1].forEach(function (i) {
+        var l = lutadores[i];
+        var ehAtacante = grude.atacante === l;
+        var corPapel = ehAtacante ? "#f97316" : "#22c55e";
+        var cx = i === 0 ? 98 : LARGURA - 98;
+        var cy = 296;
+        var pulso = grude.pulso[i] / 8; // 1 -> 0 após cada aperto
+        var respiro = 1 + 0.045 * Math.sin(agora / 130 + i * 1.7);
+        var raio = 56 * respiro * (1 - 0.16 * pulso);
+        ctx.save();
+        ctx.textAlign = "center";
+        // rótulo do jogador acima do botão
+        ctx.font = "900 19px system-ui, sans-serif";
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = "#111827";
+        ctx.strokeText("JOGADOR " + (i + 1), cx, cy - 74);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText("JOGADOR " + (i + 1), cx, cy - 74);
+        // botão redondo grande
+        ctx.beginPath();
+        ctx.arc(cx, cy + pulso * 5, raio, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(17,24,39,0.88)";
+        ctx.fill();
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = corPapel;
+        ctx.shadowColor = corPapel;
+        ctx.shadowBlur = 16 + 22 * pulso;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        if (pulso > 0) { // flash do aperto
+          ctx.beginPath();
+          ctx.arc(cx, cy + pulso * 5, raio - 4, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(255,255,255," + (0.38 * pulso).toFixed(3) + ")";
+          ctx.fill();
+        }
+        // tecla/botão conforme a fonte de entrada do jogador
+        var tipo = fontesTipo[i];
+        ctx.fillStyle = "#ffffff";
+        if (tipo === "cpu") {
+          ctx.font = "40px system-ui, sans-serif";
+          ctx.fillText("🤖", cx, cy + 2);
+          ctx.font = "bold 16px system-ui, sans-serif";
+          ctx.fillStyle = "#cbd5e1";
+          ctx.fillText("CPU apertando…", cx, cy + 32);
+        } else if (tipo === "celular") {
+          ctx.font = "900 21px system-ui, sans-serif";
+          ctx.fillText("LEVE", cx, cy - 4);
+          ctx.fillStyle = corPapel;
+          ctx.font = "900 15px system-ui, sans-serif";
+          ctx.fillText("ou", cx, cy + 16);
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "900 21px system-ui, sans-serif";
+          ctx.fillText("PESADO", cx, cy + 40);
+        } else {
+          // teclado: P1 = F/G, P2 = vírgula/ponto (keycaps)
+          var teclas = i === 0 ? ["F", "G"] : [",", "."];
+          teclas.forEach(function (tecla, k) {
+            var kx = cx + (k === 0 ? -38 : 6);
+            var ky = cy - 24;
+            ctx.fillStyle = "#f8fafc";
+            ctx.strokeStyle = "#64748b";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(kx, ky, 32, 40, 7);
+            else ctx.rect(kx, ky, 32, 40);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = "#111827";
+            ctx.font = "900 24px system-ui, sans-serif";
+            ctx.fillText(tecla, kx + 16, ky + 30);
+          });
+          ctx.fillStyle = "#cbd5e1";
+          ctx.font = "bold 15px system-ui, sans-serif";
+          ctx.fillText("aperte rápido!", cx, cy + 38);
+        }
+        // papel abaixo do botão: quem solta / quem segura
+        ctx.font = "900 25px system-ui, sans-serif";
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = "#111827";
+        var papel = ehAtacante ? "SEGURA! 🐶" : "SOLTA!";
+        ctx.strokeText(papel, cx, cy + 92);
+        ctx.fillStyle = corPapel;
+        ctx.fillText(papel, cx, cy + 92);
+        ctx.font = "bold 15px system-ui, sans-serif";
+        ctx.fillStyle = "#e2e8f0";
+        ctx.fillText(l.nomeExibido(), cx, cy + 114);
+        ctx.restore();
+      });
+
+      // medidor cabo-de-guerra no centro, abaixo do timer
+      var larguraMed = 360;
+      var xMed = LARGURA / 2 - larguraMed / 2;
+      var yMed = 112;
+      var fracao = Math.max(0, Math.min(1,
+        grude.tempo / (grude.duracaoBase + MINI_GRUDE.extensaoMax)));
+      // marcador: esquerda = defensor soltando, direita = atacante
+      // segurando (tempo restante alto = atacante ganhando)
+      var xMarcador = xMed + fracao * larguraMed;
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.font = "900 16px system-ui, sans-serif";
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#111827";
+      ctx.strokeText("🐶 MINI-JOGO DO GRUDE", LARGURA / 2, yMed - 10);
+      ctx.fillStyle = "#fde047";
+      ctx.fillText("🐶 MINI-JOGO DO GRUDE", LARGURA / 2, yMed - 10);
+      ctx.fillStyle = "rgba(17,24,39,0.85)";
+      ctx.fillRect(xMed - 3, yMed - 3, larguraMed + 6, 24);
+      ctx.fillStyle = "#22c55e"; // lado do defensor
+      ctx.fillRect(xMed, yMed, fracao * larguraMed, 18);
+      ctx.fillStyle = "#f97316"; // lado do atacante
+      ctx.fillRect(xMarcador, yMed, larguraMed - fracao * larguraMed, 18);
+      ctx.strokeStyle = "rgba(255,255,255,0.75)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(xMed, yMed, larguraMed, 18);
+      // marcador central da disputa
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#111827";
+      ctx.beginPath();
+      ctx.moveTo(xMarcador, yMed - 8);
+      ctx.lineTo(xMarcador - 8, yMed - 20);
+      ctx.lineTo(xMarcador + 8, yMed - 20);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillRect(xMarcador - 2, yMed - 4, 4, 26);
+      ctx.font = "bold 14px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#86efac";
+      ctx.fillText("◀ " + grude.defensor.nomeExibido() + " solta", xMed, yMed + 38);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#fdba74";
+      ctx.fillText(grude.atacante.nomeExibido() + " segura ▶", xMed + larguraMed, yMed + 38);
+      ctx.restore();
+    }
+
     function desenhar() {
       // unidades lógicas -> pixels físicos, mesmo fator X/Y
       ctx.setTransform(escalaRender, 0, 0, escalaRender, 0, 0);
       ctx.save();
+      // câmera do mini-jogo do grude: zoom centralizando na mordida
+      // (só o mundo amplia; HUD/prompts ficam fora, legíveis)
+      ctx.translate(LARGURA / 2, ALTURA / 2);
+      ctx.scale(camera.zoom, camera.zoom);
+      ctx.translate(-camera.focoX, -camera.focoY);
       if (tremor > 0.4) {
         ctx.translate((Math.random() - 0.5) * tremor, (Math.random() - 0.5) * tremor);
       }
-      // fundo
+      if (grude && grude.treme > 0) {
+        // cada aperto válido treme a cena do grude
+        var forcaTreme = grude.treme * 0.55;
+        ctx.translate((Math.random() - 0.5) * forcaTreme,
+                      (Math.random() - 0.5) * forcaTreme);
+      }
+      // fundo (retângulo folgado p/ cobrir a vista com zoom)
       var grad = ctx.createLinearGradient(0, 0, 0, ALTURA);
       grad.addColorStop(0, "#1e293b");
       grad.addColorStop(0.72, "#334155");
       grad.addColorStop(0.73, "#78350f");
       grad.addColorStop(1, "#451a03");
       ctx.fillStyle = grad;
-      ctx.fillRect(-16, -16, LARGURA + 32, ALTURA + 32);
+      ctx.fillRect(-LARGURA, -ALTURA, LARGURA * 3, ALTURA * 3);
       // lua cheia enquanto o Luke uiva / está pastor alemão
       if (lutadores.some(function (l) { return l.uivando > 0 || l.pastor; })) {
         ctx.save();
@@ -2209,20 +2460,6 @@
       }
       desenharEfeitos(); // slash/mente e linhas de velocidade
       desenharParticulas(false);
-      if (grude) {
-        var defGrude = grude.defensor;
-        ctx.save();
-        ctx.globalAlpha = 0.72 + 0.28 * Math.sin(performance.now() / 110);
-        ctx.font = "900 21px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        var dicaY = defGrude.y - defGrude.alturaAtual() - 52;
-        ctx.lineWidth = 5;
-        ctx.strokeStyle = "#111827";
-        ctx.strokeText("Aperte os botões!", defGrude.x, dicaY);
-        ctx.fillStyle = "#fde047";
-        ctx.fillText("Aperte os botões!", defGrude.x, dicaY);
-        ctx.restore();
-      }
 
       textos.forEach(function (t) {
         ctx.globalAlpha = Math.max(0, Math.min(1, t.vida / 22));
@@ -2278,6 +2515,8 @@
       ctx.fillText(l1.pastor ? "🐺 PASTOR ALEMÃO!" :
         l1.uivando > 0 ? "AUUUU!" :
         l1.especial >= 100 ? "ESPECIAL PRONTO!" : "ESPECIAL", LARGURA - 32, ALTURA - 42);
+
+      desenharMiniGrude(); // prompts + medidor (fora do zoom)
 
       if (anuncio) {
         ctx.save();
@@ -2347,7 +2586,12 @@
       },
       alternarPausa: function () { pausado = !pausado; return pausado; },
       alternarHitboxes: function () { mostrarHitboxes = !mostrarHitboxes; return mostrarHitboxes; },
-      definirCpu: function (i, valor) { cpu[i] = !!valor; },
+      definirCpu: function (i, valor, tipo) {
+        cpu[i] = !!valor;
+        // tipo da fonte p/ o prompt do mini-jogo ("teclado" |
+        // "celular" | "cpu"); sem tipo, deriva do valor de cpu
+        fontesTipo[i] = tipo || (cpu[i] ? "cpu" : "teclado");
+      },
       revanche: function () {
         lutadores.forEach(function (l) { l.vitorias = 0; l.especial = 0; });
         round = 1;
@@ -2366,6 +2610,8 @@
       _lutadores: lutadores,
       _definirRngCritico: function (fn) { rngCritico = fn || Math.random; },
       _grude: function () { return grude; },
+      _camera: function () { return camera; },
+      _fontesTipo: function () { return fontesTipo.slice(); },
       _quadroSprite: quadroSprite,
       _grudeComArtePropria: grudeComArtePropria,
       _sombraInfo: sombraInfo,
@@ -2392,5 +2638,6 @@
     EXPOENTE_ALTURA: EXPOENTE_ALTURA,
     criarPartida: criarPartida,
     entradaVazia: entradaVazia,
+    MINI_GRUDE: MINI_GRUDE,
   };
 })();

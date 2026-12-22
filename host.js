@@ -75,6 +75,11 @@
     if (modo === "cpu") return i === 0 ? "⌨️ teclado" : "🤖 computador";
     return "⌨️ teclado";
   }
+  // tipo p/ os prompts do mini-jogo do grude (botão certo por jogador)
+  function tipoFonte(i) {
+    if (modo === "celular" && conectado[i + 1]) return "celular";
+    return ehCpu(i) ? "cpu" : "teclado";
+  }
 
   // ---------- sala / QR ----------
   var host = null;
@@ -115,8 +120,8 @@
     });
     $("btn-qr-continuar").disabled = !(conectado[1] || conectado[2]);
     if (partida) {
-      partida.definirCpu(0, ehCpu(0));
-      partida.definirCpu(1, ehCpu(1));
+      partida.definirCpu(0, ehCpu(0), tipoFonte(0));
+      partida.definirCpu(1, ehCpu(1), tipoFonte(1));
     }
   }
 
@@ -229,6 +234,7 @@
       p1: escolhidos[0],
       p2: escolhidos[1],
       fontes: [fonteEntrada(0), fonteEntrada(1)],
+      fontesTipo: [tipoFonte(0), tipoFonte(1)],
       cpu: [ehCpu(0), ehCpu(1)],
       aoFim: function (vencedor) {
         var nome = Jogo.PERSONAGENS[escolhidos[vencedor]].nome;
