@@ -1,6 +1,6 @@
 // Service worker simples: rede primeiro (config.js sempre fresco),
 // cache como reserva para abrir o controle mesmo com sinal fraco.
-var CACHE = "luta-familia-v15";
+var CACHE = "luta-familia-v16";
 var ARQUIVOS = [
   "./",
   "./index.html",
@@ -133,6 +133,22 @@ var ARQUIVOS = [
   "./sprites/pastor/vitoria_02.png",
   "./sprites/pastor/vitoria_03.png",
   "./sprites/pastor/vitoria_04.png",
+  "./sprites/luke/transforma_01.png",
+  "./sprites/luke/transforma_02.png",
+  "./sprites/luke/transforma_03.png",
+  "./sprites/luke/transforma_04.png",
+  "./sprites/luke/transforma_05.png",
+  "./sprites/luke/transforma_06.png",
+  "./sprites/luke/transforma_07.png",
+  "./sprites/luke/transforma_08.png",
+  "./sprites/pastor/reverte_01.png",
+  "./sprites/pastor/reverte_02.png",
+  "./sprites/pastor/reverte_03.png",
+  "./sprites/pastor/reverte_04.png",
+  "./sprites/pastor/reverte_05.png",
+  "./sprites/pastor/reverte_06.png",
+  "./sprites/pastor/reverte_07.png",
+  "./sprites/pastor/reverte_08.png",
 ];
 
 self.addEventListener("install", function (ev) {

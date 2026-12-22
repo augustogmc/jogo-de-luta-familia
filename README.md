@@ -29,16 +29,20 @@ como blocos por enquanto.
   pela fórmula de proporção, o dobro dos 64 do yorkshire). A **barra
   drena de 100 a 0 em 10 segundos e é o relógio da forma**; durante ela
   o especial não reativa nem a barra recarrega por golpes, e ao zerar
-  ele encolhe de volta com um espirro. Na forma pastor **tudo fica mais
+  ele encolhe de volta com um espirro (reversão animada de ~0,9s,
+  parado e vulnerável, sem cancelar ao apanhar). A ida também é
+  animada: o uivo mostra o yorkshire crescendo quadro a quadro até
+  virar pastor. Na forma pastor **tudo fica mais
   forte**: dano ×1,5 (leve 8, grudenta 9+5+5=19, varredura 14),
   velocidade +30%, pulo mais alto, alcance maior, mordida na cintura e
   **crítico de 20%**. Como ele cresceu, o soco alto dos humanos passa a
   acertar. Apanhar durante o uivo **cancela a transformação e perde
   metade da barra**. Fim do round/KO encerra a forma. A CPU também
   transforma. O uivo e o pastor têm **sprites próprias**
-  (`sprites/luke/uivo_*.png` e `sprites/pastor/`): idle, trote,
-  mordida, defesa, apanhando, derrubado, KO deitado e vitória
-  sentado dando a patinha.
+  (`sprites/luke/transforma_*.png`, `sprites/pastor/` e
+  `sprites/pastor/reverte_*.png`, tudo **sem coleira**): idle, trote,
+  mordida, defesa, apanhando, derrubado, KO deitado, vitória
+  sentado dando a patinha e as transformações de ida e volta.
 - **Crítico:** todo golpe que acerta (não em defesa) tem **10% de chance**
   de causar **1,5× de dano**, com estrela dourada e texto "CRÍTICO!". Não
   vale no especial nem nos ticks da grudenta (vale na mordida inicial).

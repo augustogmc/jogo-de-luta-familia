@@ -97,7 +97,7 @@
         alturaRealM: 1.0,
         largura: 88, altura: 118, // hitbox do cachorro grande
         dano: 1.5, velocidade: 1.3, pulo: 1.12, critico: 0.20,
-        uivoFrames: 60, duracaoFrames: 600,
+        uivoFrames: 60, duracaoFrames: 600, reversaoFrames: 54,
       },
     },
   };
@@ -132,6 +132,10 @@
         derrubado: [[60, -6], [78, -4], [84, 0]],
         levantando: [[82, 0], [77, -2]],
         ko: [84, 0], vitoria: [67, -1], uivo: [50, -2],
+        // transformação: sombra cresce junto com o corpo (medida
+        // na base de cada quadro, já com a escala interpolada)
+        transforma: [[43, -3], [47, -2], [53, -2], [62, -2],
+                     [81, -4], [92, -5], [84, -8], [125, 6]],
       },
       animacoes: {
         idle: ["idle_01.png", "idle_02.png", "idle_03.png",
@@ -155,6 +159,14 @@
         // uivo sentado (especial de transformação): 4 quadros em
         // sequência ao longo dos 60 frames do uivo
         uivo: ["uivo_01.png", "uivo_02.png", "uivo_03.png", "uivo_04.png"],
+        // transformação completa (yorkshire uivando e crescendo até
+        // pastor, 8 quadros sem coleira): substitui o uivo sentado
+        // durante os 60 frames; escala de desenho interpola em
+        // quadroSprite p/ o crescimento fechar em 64 -> 128
+        transforma: ["transforma_01.png", "transforma_02.png",
+                     "transforma_03.png", "transforma_04.png",
+                     "transforma_05.png", "transforma_06.png",
+                     "transforma_07.png", "transforma_08.png"],
       },
     },
     // Pastor alemão (forma transformada do Luke, 1m -> 128): arte
@@ -162,8 +174,8 @@
     // Luke; defSpriteDe() troca p/ esta def enquanto l.pastor.
     // leve/baixo/pesado-grudenta usam a mesma mordida por fases;
     // defesa/agachado é a cabeça baixa se sacudindo; KO deitado de
-    // lado com olho em X. (Folhas atuais ainda têm coleira; as sem
-    // coleira entram trocando os PNGs, sem mudar este mapeamento.)
+    // lado com olho em X. Arte SEM coleira (pedido do Augusto).
+    // reverte: encolhendo de volta p/ yorkshire ao zerar a barra.
     pastor: {
       pasta: "sprites/pastor/",
       personagem: "cachorro",
@@ -173,12 +185,15 @@
       // sombra de contato por pose, medida na base real das sprites
       // e escalada p/ o visual de 128 (corpo comprido = sombra larga)
       sombra: {
-        idle: [126, 2], andar: [112, -3], pular: [110, -4],
-        leve: [140, 2], pesado: [140, 2],
-        defesa: [131, 5], agachado: [131, 5], apanhando: [120, -10],
-        derrubado: [[137, -5], [160, 3], [160, 3]],
-        levantando: [131, 5],
-        ko: [160, 3], vitoria: [109, -3],
+        idle: [126, 2], andar: [112, -2], pular: [98, -9],
+        leve: [144, 4], pesado: [144, 4],
+        defesa: [130, 4], agachado: [130, 4], apanhando: [120, -14],
+        derrubado: [[104, -19], [142, -4], [142, -4]],
+        levantando: [130, 4],
+        ko: [142, -4], vitoria: [118, -4],
+        // reversão: sombra encolhe junto (medida por quadro)
+        reverte: [[92, -1], [88, -4], [80, -4], [55, 0],
+                  [53, -3], [49, -7], [61, -3], [68, -2]],
       },
       animacoes: {
         idle: ["idle_01.png", "idle_02.png", "idle_03.png", "idle_04.png"],
@@ -198,6 +213,9 @@
         ko: ["ko_01.png", "ko_02.png"],
         vitoria: ["vitoria_01.png", "vitoria_02.png",
                   "vitoria_03.png", "vitoria_04.png"],
+        reverte: ["reverte_01.png", "reverte_02.png", "reverte_03.png",
+                  "reverte_04.png", "reverte_05.png", "reverte_06.png",
+                  "reverte_07.png", "reverte_08.png"],
       },
     },
     // Psicóloga completa (Partes 1+2+3): idle/andar/leve/pesado/
@@ -360,6 +378,7 @@
     this.preso = 0;       // frames restantes com o Luke grudado (defensor)
     this.invulneravel = 0; // respiro depois de se soltar do grude
     this.uivando = 0;     // frames restantes do uivo de transformação
+    this.revertendo = 0;  // frames restantes encolhendo p/ yorkshire
     this.pastor = false;  // forma pastor alemão ativa (barra drenando)
     this.entradaAnterior = entradaVazia();
     this.iaProximaDecisao = 0;
@@ -436,7 +455,7 @@
   Lutador.prototype.ocupado = function () {
     return this.ataque || this.atordoado > 0 || this.defendendo > 0 ||
       this.derrubado > 0 || this.grudado > 0 || this.preso > 0 ||
-      this.uivando > 0;
+      this.uivando > 0 || this.revertendo > 0;
   };
 
   function colidem(a, b) {
@@ -874,21 +893,43 @@
       som(147, 0.3, "square", 0.1);
     }
 
+    // Barra zerada: encolhe de volta animado (~0,9s, 8 quadros de
+    // sprites/pastor/reverte_*). Durante a reversão ele fica parado
+    // e vulnerável (não anda, ataca nem defende), mas continua
+    // pastor p/ hitbox/buffs até o fim — é o cachorro grande
+    // encolhendo; apanhar conecta normal e NÃO cancela a reversão.
+    // Se estiver grudado/preso, a reversão espera o grude acabar
+    // (o relógio não corre em atualizarLutador). Fim de round/KO
+    // chama reverter(l, true): volta instantâneo, sem animação.
     function reverter(l, silencioso) {
-      if (!l.pastor) { l.uivando = 0; return; }
-      l.pastor = false;
+      if (!l.pastor) { l.uivando = 0; l.revertendo = 0; return; }
       l.uivando = 0;
-      l.golpes = golpesDe(l.cfg);
       l.especial = 0;
-      if (!silencioso) {
-        // encolhe de volta com um espirro
-        explodirEstrelas(l.x + l.direcao * 30, l.y - 40, "#e2e8f0", 10, 3.4);
-        poeira(l.x, l.direcao, 8);
-        textos.push({ x: l.x, y: l.y - 96, texto: "atchim!",
-                      cor: "#e2e8f0", vida: 44, tamanho: 22, contorno: true });
-        som(1180, 0.09, "triangle", 0.1);
-        som(620, 0.12, "triangle", 0.08);
+      if (silencioso) {
+        l.pastor = false;
+        l.revertendo = 0;
+        l.golpes = golpesDe(l.cfg);
+        return;
       }
+      if (l.revertendo > 0) return;
+      l.revertendo = l.cfg.formaPastor.reversaoFrames;
+      l.ataque = null;
+      l.agachado = false;
+      // espirro abre a reversão (quadro 2 da folha é ele espirrando)
+      explodirEstrelas(l.x + l.direcao * 44, l.y - 92, "#e2e8f0", 10, 3.4);
+      textos.push({ x: l.x, y: l.y - 150, texto: "atchim!",
+                    cor: "#e2e8f0", vida: 44, tamanho: 22, contorno: true });
+      som(1180, 0.09, "triangle", 0.1);
+      som(620, 0.12, "triangle", 0.08);
+    }
+
+    function concluirReversao(l) {
+      l.revertendo = 0;
+      l.pastor = false;
+      l.golpes = golpesDe(l.cfg);
+      l.especial = 0; // barra volta a encher do zero, como Luke
+      poeira(l.x, l.direcao, 8);
+      explodirEstrelas(l.x, l.y - 40, "#e2e8f0", 8, 3);
     }
 
     // Apanhar durante o uivo cancela a transformação e perde
@@ -905,7 +946,7 @@
     function tentarAtacar(l, tipo) {
       if (l.ocupado() && l.ataque) return;
       if (l.atordoado > 0 || l.defendendo > 0 || l.derrubado > 0) return;
-      if (l.uivando > 0) return;
+      if (l.uivando > 0 || l.revertendo > 0) return;
       if (tipo === "especial") {
         if (l.cfg.formaPastor) {
           // Luke: especial cheio uiva e transforma; já pastor, o
@@ -952,7 +993,7 @@
       var segurandoTras = atacante.direcao > 0 ? entradaDef.right : entradaDef.left;
       var defendendo = segurandoTras && defensor.noChao() && !defensor.ataque &&
         defensor.atordoado <= 0 && defensor.derrubado <= 0 &&
-        defensor.uivando <= 0;
+        defensor.uivando <= 0 && defensor.revertendo <= 0;
 
       // Golpe que conecta no uivo cancela a transformação (-metade
       // da barra) e o defensor não ganha barra por esse golpe.
@@ -1080,6 +1121,7 @@
       lutadores.forEach(function (l) {
         if (l.pastor) reverter(l, true);
         l.uivando = 0;
+        l.revertendo = 0;
       });
     }
 
@@ -1101,9 +1143,13 @@
         l.agachado = false;
         l.impulsoX = 0;
         if (l.uivando % 12 === 0) {
+          // ondinhas sobem junto com a cabeça enquanto ele cresce
+          var totalU = l.cfg.formaPastor.uivoFrames;
+          var progU = (totalU - l.uivando) / totalU;
           efeitos.push({
             tipo: "ondaSom",
-            x: l.x + l.direcao * 18, y: l.y - l.alturaVisual() - 4,
+            x: l.x + l.direcao * (18 + 26 * progU),
+            y: l.y - l.alturaVisual() * (1 + progU) - 4,
             direcao: l.direcao, vida: 26, vidaMax: 26,
           });
         }
@@ -1132,6 +1178,30 @@
           l.vy = 0;
           l.impulsoX = 0;
         }
+        l.ultimaEntrada = entrada;
+        l.entradaAnterior = Object.assign({}, entrada);
+        return;
+      }
+
+      // Reversão pastor -> yorkshire: parado e vulnerável por
+      // ~0,9s encolhendo (ver reverter). Fica depois do ramo do
+      // grude: grudado/preso, o relógio da reversão espera.
+      if (l.revertendo > 0) {
+        l.revertendo--;
+        l.agachado = false;
+        l.ataque = null;
+        // a barra pode zerar no ar: gravidade e empurrão seguem
+        if (!l.noChao() || l.vy < 0) {
+          l.y += l.vy;
+          l.vy += 0.72;
+          if (l.y >= CHAO) { l.y = CHAO; l.vy = 0; }
+        }
+        if (l.impulsoX !== 0) {
+          l.x += l.impulsoX;
+          l.impulsoX *= 0.78;
+          if (Math.abs(l.impulsoX) < 0.2) l.impulsoX = 0;
+        }
+        if (l.revertendo <= 0) concluirReversao(l);
         l.ultimaEntrada = entrada;
         l.entradaAnterior = Object.assign({}, entrada);
         return;
@@ -1362,7 +1432,7 @@
       // Forma pastor: a barra drena de 100 a 0 em 10s (600 frames)
       // e é o relógio da transformação; ao zerar, volta o Luke.
       lutadores.forEach(function (l) {
-        if (!l.pastor) return;
+        if (!l.pastor || l.revertendo > 0) return;
         l.especial -= 100 / l.cfg.formaPastor.duracaoFrames;
         if (l.especial <= 0) reverter(l);
       });
@@ -1438,6 +1508,7 @@
       if (!def) return null;
       var agora = performance.now();
       var anim = "idle";
+      var escalaQuadro = 1; // transformação/reversão interpolam o tamanho
       var indice = Math.floor(agora / (def.msIdle || 160)) % def.imagens.idle.length;
 
       if (l.derrubado > 9000) {
@@ -1463,14 +1534,31 @@
         } else {
           indice = Math.floor(agora / 150) % def.imagens.vitoria.length;
         }
-      } else if (l.uivando > 0 && def.imagens.uivo) {
-        // uivo de transformação: 4 quadros em sequência nos 60
-        // frames (senta, levanta a cabeça, uiva, uiva com ondinhas)
-        anim = "uivo";
+      } else if (l.revertendo > 0 && def.imagens.reverte) {
+        // reversão: 8 quadros encolhendo nos ~54 frames; a folha já
+        // encolhe 1,55x-> e a escala 1,0->1,15 faz o yorkshire
+        // final pousar perto dos 64 do Luke (def já é a do pastor)
+        anim = "reverte";
+        var totalRev = (l.cfg.formaPastor &&
+                        l.cfg.formaPastor.reversaoFrames) || 54;
+        var decorridoRev = totalRev - l.revertendo;
+        indice = Math.min(def.imagens.reverte.length - 1,
+          Math.floor(decorridoRev / (totalRev / def.imagens.reverte.length)));
+        escalaQuadro = 1 + 0.15 * (indice / (def.imagens.reverte.length - 1));
+      } else if (l.uivando > 0 && (def.imagens.transforma || def.imagens.uivo)) {
+        // uivo de transformação: 8 quadros crescendo nos 60 frames
+        // (yorkshire sentado uivando -> pastor em pose de luta).
+        // A folha cresce só ~1,55x; a escala 0,72->1,0 (vezes 2,
+        // porque a def ainda é a do Luke de 64) fecha o 64->128.
+        anim = def.imagens.transforma ? "transforma" : "uivo";
         var totalUivo = (l.cfg.formaPastor && l.cfg.formaPastor.uivoFrames) || 60;
         var decorridoUivo = totalUivo - l.uivando;
-        indice = Math.min(def.imagens.uivo.length - 1,
-          Math.floor(decorridoUivo / (totalUivo / def.imagens.uivo.length)));
+        indice = Math.min(def.imagens[anim].length - 1,
+          Math.floor(decorridoUivo / (totalUivo / def.imagens[anim].length)));
+        if (anim === "transforma") {
+          escalaQuadro = 2 * (0.72 + 0.28 *
+            (indice / (def.imagens.transforma.length - 1)));
+        }
       } else if (l.grudado > 0) {
         anim = "pesado"; indice = 2; // mordendo, sacudindo a cabeça
       } else if (l.preso > 0 && def.imagens.grudada) {
@@ -1549,7 +1637,7 @@
       // na arte da grudada o cachorro fica à esquerda dela; espelha
       // ao contrário da direção dela p/ ele ficar do lado do Luke
       return { img: img, def: def, anim: anim, indice: indice,
-               espelhar: anim === "grudada" };
+               escala: escalaQuadro, espelhar: anim === "grudada" };
     }
 
     // Defensor com arte específica de grude dispensa desenhar o Luke
@@ -1568,7 +1656,9 @@
       op = op || {};
       var def = quadro.def;
       // canvas da sprite: 512x512, chão em y=478, em pé ~330px
-      var tamanho = 512 * def.alturaDesenho / 330;
+      // quadro.escala: transformação/reversão interpolam o tamanho
+      // do corpo quadro a quadro (pés continuam ancorados no chão)
+      var tamanho = 512 * def.alturaDesenho / 330 * (quadro.escala || 1);
       ctx.save();
       if (typeof op.alfa === "number") ctx.globalAlpha = op.alfa;
       // ancora nos pés: squash & stretch não descola do chão
@@ -1714,9 +1804,9 @@
           // uivando sem arte própria: corpo esticado inclinando p/
           // trás; com a folha do uivo a arte já mostra a pose
           escalaY: pose.escalaY *
-            (l.uivando > 0 && quadro.anim !== "uivo" ? 1.07 : 1),
+            (l.uivando > 0 && quadro.anim !== "uivo" && quadro.anim !== "transforma" ? 1.07 : 1),
           rotacao: sacRot +
-            (l.uivando > 0 && quadro.anim !== "uivo" ? -0.17 * l.direcao : 0),
+            (l.uivando > 0 && quadro.anim !== "uivo" && quadro.anim !== "transforma" ? -0.17 * l.direcao : 0),
           // provisório do pastor: Luke maior, escuro e avermelhado
           filtro: l.pastor && quadro.def.provisoriaPastor && l.flash <= 0
             ? "brightness(0.68) saturate(1.6) contrast(1.18) hue-rotate(-14deg)"
@@ -2306,7 +2396,7 @@
         return {
           fase: fase, round: round, vencedor: vencedorPartida,
           lutadores: lutadores.map(function (l) {
-            return { chave: l.chave, nome: l.cfg.nome, vida: l.vida, vidaMax: l.vidaMax, x: Math.round(l.x), vitorias: l.vitorias, especial: Math.round(l.especial), pastor: l.pastor, uivando: l.uivando > 0 };
+            return { chave: l.chave, nome: l.cfg.nome, vida: l.vida, vidaMax: l.vidaMax, x: Math.round(l.x), vitorias: l.vitorias, especial: Math.round(l.especial), pastor: l.pastor, uivando: l.uivando > 0, revertendo: l.revertendo > 0 };
           }),
         };
       },
