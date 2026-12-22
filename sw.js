@@ -1,6 +1,6 @@
 // Service worker simples: rede primeiro (config.js sempre fresco),
 // cache como reserva para abrir o controle mesmo com sinal fraco.
-var CACHE = "luta-familia-v3";
+var CACHE = "luta-familia-v4";
 var ARQUIVOS = [
   "./", "./index.html", "./controle.html",
   "./style.css", "./controle.css",

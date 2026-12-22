@@ -211,6 +211,8 @@
     var hitstop = 0;
     var tremor = 0;
     var particulas = [];
+    var efeitos = []; // slash (arco de corte) e linhas de velocidade
+    var rastros = []; // fantasmas da sprite durante avanços (ghost trail)
     var textos = [];
     var mostrarHitboxes = false;
     var pausado = false;
@@ -242,10 +244,136 @@
         var ang = Math.random() * Math.PI * 2;
         var v = (0.5 + Math.random()) * (velocidade || 4);
         particulas.push({
+          tipo: "quadrado",
           x: x, y: y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v - 1.5,
           vida: 18 + Math.random() * 16, cor: cor, tam: 2 + Math.random() * 4,
         });
       }
+    }
+
+    // Faíscas em estrela no ponto de contato (impacto legível).
+    function explodirEstrelas(x, y, cor, n, velocidade) {
+      for (var i = 0; i < n; i++) {
+        var ang = Math.random() * Math.PI * 2;
+        var v = (0.4 + Math.random() * 0.9) * (velocidade || 4);
+        particulas.push({
+          tipo: "estrela",
+          x: x, y: y, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v - 1,
+          vida: 12 + Math.random() * 8, vidaMax: 20, cor: cor,
+          tam: 7 + Math.random() * 9,
+          rot: Math.random() * Math.PI, vrot: (Math.random() - 0.5) * 0.5,
+        });
+      }
+    }
+
+    // Poeira nos pés (arranque/pouso de investida).
+    function poeira(x, direcao, n) {
+      for (var i = 0; i < n; i++) {
+        particulas.push({
+          tipo: "poeira",
+          x: x + (Math.random() - 0.5) * 36, y: CHAO - 2 - Math.random() * 6,
+          vx: -direcao * (0.4 + Math.random() * 1.8),
+          vy: -(0.2 + Math.random() * 0.7),
+          vida: 20 + Math.random() * 16, vidaMax: 36,
+          cor: "#d6b280", tam: 5 + Math.random() * 8,
+        });
+      }
+    }
+
+    // Partículas de fúria subindo ao redor do corpo (especial).
+    function furia(l, n) {
+      for (var i = 0; i < n; i++) {
+        particulas.push({
+          tipo: "furia",
+          x: l.x + (Math.random() - 0.5) * (l.cfg.largura + 26),
+          y: l.y - Math.random() * l.cfg.altura * 0.8,
+          vx: (Math.random() - 0.5) * 0.8,
+          vy: -(1 + Math.random() * 1.8),
+          vida: 14 + Math.random() * 12, vidaMax: 26,
+          cor: Math.random() < 0.5 ? "#ef4444" : "#f97316",
+          tam: 3 + Math.random() * 5,
+        });
+      }
+    }
+
+    // Arco de corte na frente do golpe (mordida/soco/chute).
+    function dispararSlash(l, raio, cor) {
+      var g = l.ataque.golpe;
+      efeitos.push({
+        tipo: "slash",
+        x: l.x + l.direcao * (l.cfg.largura / 2 + g.alcance * l.cfg.alcance * 0.62),
+        y: l.y - (g.bandaBaixo + g.bandaAlto) / 2,
+        direcao: l.direcao, raio: raio, cor: cor || "#fef9c3",
+        vida: 11, vidaMax: 11,
+        inclinacao: (Math.random() - 0.5) * 0.5,
+      });
+    }
+
+    // Linhas de velocidade atrás do corpo em avanço.
+    function linhaVelocidade(l, cor) {
+      efeitos.push({
+        tipo: "velocidade",
+        x: l.x - l.direcao * (l.cfg.largura / 2 + 6 + Math.random() * 22),
+        y: l.y - 8 - Math.random() * (l.cfg.altura * 0.85),
+        direcao: l.direcao, comp: 24 + Math.random() * 34,
+        cor: cor || "#e2e8f0", vida: 7, vidaMax: 7,
+      });
+    }
+
+    // Pose visual do ataque (só desenho; hitbox não muda):
+    // antecipação puxa para trás, quadro ativo dá o "snap" para
+    // frente com squash & stretch, recuperação volta suave.
+    function poseAtaque(l) {
+      var pose = { dx: 0, escalaX: 1, escalaY: 1 };
+      if (!l.ataque) return pose;
+      var g = l.ataque.golpe;
+      var f = l.ataque.frame;
+      var tipo = l.ataque.tipo;
+      var suave = function (t) {
+        t = Math.max(0, Math.min(1, t));
+        return t * t * (3 - 2 * t);
+      };
+      if (tipo === "leve" || tipo === "baixo") {
+        if (f < g.inicio) {
+          var p0 = f / g.inicio;
+          pose.dx = -8 * p0;
+          pose.escalaX = 1 - 0.06 * p0;
+          pose.escalaY = 1 + 0.05 * p0;
+        } else if (f < g.inicio + g.ativo) {
+          var p1 = (f - g.inicio) / g.ativo;
+          pose.dx = 22 - 7 * p1;
+          pose.escalaX = 1.15 - 0.06 * p1;
+          pose.escalaY = 0.92 + 0.04 * p1;
+        } else {
+          var p2 = suave((f - g.inicio - g.ativo) / g.fim);
+          pose.dx = 15 * (1 - p2);
+          pose.escalaX = 1.09 - 0.09 * p2;
+          pose.escalaY = 0.96 + 0.04 * p2;
+        }
+      } else if (tipo === "pesado" || tipo === "varredura") {
+        if (f < g.inicio) {
+          var q0 = f / g.inicio;
+          pose.dx = -10 * q0;
+          pose.escalaX = 1 - 0.05 * q0;
+          pose.escalaY = 1 + 0.05 * q0;
+        } else if (f < g.inicio + g.ativo) {
+          var q1 = (f - g.inicio) / g.ativo;
+          pose.dx = 12 - 5 * q1;
+          pose.escalaX = 1.11 - 0.04 * q1;
+          pose.escalaY = 0.94 + 0.03 * q1;
+        } else {
+          var q2 = suave((f - g.inicio - g.ativo) / g.fim);
+          pose.dx = 7 * (1 - q2);
+          pose.escalaX = 1.07 - 0.07 * q2;
+          pose.escalaY = 0.97 + 0.03 * q2;
+        }
+      } else if (tipo === "especial") {
+        var pulso = Math.sin(f * 0.85);
+        pose.dx = f >= g.inicio && f < g.inicio + g.ativo ? 7 : 0;
+        pose.escalaX = 1.05 + 0.035 * pulso;
+        pose.escalaY = 0.97 - 0.025 * pulso;
+      }
+      return pose;
     }
 
     function novoRound() {
@@ -261,6 +389,8 @@
       fase = "intro";
       faseFrame = 0;
       anuncio = "ROUND " + round;
+      efeitos = [];
+      rastros = [];
     }
 
     function entradaDe(i) {
@@ -345,6 +475,7 @@
         defensor.defendendo = Math.max(8, g.atordoa - 4);
         defensor.impulsoX = atacante.direcao * g.empurrao * 0.7;
         explodir(cx, cy, "#93c5fd", 8, 3);
+        explodirEstrelas(cx, cy, "#bfdbfe", 5, 3.5);
         textos.push({ x: cx, y: cy - 24, texto: "DEFESA", cor: "#93c5fd", vida: 34 });
         som(500, 0.08, "triangle", 0.08);
         atacante.especial = Math.min(100, atacante.especial + 5);
@@ -361,15 +492,27 @@
           defensor.atordoado = g.atordoa;
           if (!defensor.noChao()) defensor.vy = Math.min(defensor.vy, -4);
         }
-        explodir(cx, cy, "#fde047", g.dano >= 11 ? 22 : 13, g.dano >= 11 ? 5.5 : 4);
+        var tipoGolpe = atacante.ataque.tipo;
+        explodir(cx, cy, "#fde047", g.dano >= 11 ? 18 : 10, g.dano >= 11 ? 5.5 : 4);
         explodir(cx, cy, "#ffffff", 6, 3);
+        explodirEstrelas(cx, cy, "#ffffff", g.dano >= 11 ? 12 : 9, g.dano >= 11 ? 5 : 4.2);
+        explodirEstrelas(cx, cy, "#fde047", 5, 3.2);
         textos.push({ x: cx, y: cy - 30, texto: "-" + dano, cor: "#f87171", vida: 40 });
-        som(g.dano >= 11 ? 90 : 140, 0.16, "square", 0.16);
+        if (tipoGolpe === "leve" || tipoGolpe === "baixo") {
+          som(760, 0.07, "square", 0.11); // mordida/soco rápido: agudo e curto
+        } else if (tipoGolpe === "especial") {
+          som(70, 0.24, "sawtooth", 0.17);
+        } else {
+          som(88, 0.18, "square", 0.17);
+        }
         atacante.especial = Math.min(100, atacante.especial + 12);
         defensor.especial = Math.min(100, defensor.especial + 8);
       }
       hitstop = g.dano >= 11 ? 7 : 4;
-      if (g.dano >= 11) tremor = Math.max(tremor, 7);
+      var tipoImpacto = atacante.ataque.tipo;
+      if (tipoImpacto === "especial") tremor = Math.max(tremor, 12);
+      else if (tipoImpacto === "pesado" || tipoImpacto === "varredura") tremor = Math.max(tremor, 9);
+      else if (!defendendo) tremor = Math.max(tremor, 2.5);
       atacante.ataque.acertou = true;
 
       if (defensor.vida <= 0) {
@@ -431,9 +574,39 @@
       // avanço de golpes com deslocamento (investida/especial)
       if (l.ataque) {
         var g = l.ataque.golpe;
+        var tipoAtk = l.ataque.tipo;
         l.ataque.frame++;
-        if (g.avanca && l.ataque.frame >= g.inicio && l.ataque.frame < g.inicio + g.ativo) {
+        var fAtk = l.ataque.frame;
+        var ativoAgora = fAtk >= g.inicio && fAtk < g.inicio + g.ativo;
+        if (g.avanca && ativoAgora) {
           l.x += l.direcao * g.avanca;
+        }
+        // --- efeitos visuais do golpe (não mexem em gameplay) ---
+        if (fAtk === g.inicio) {
+          if (tipoAtk === "leve" || tipoAtk === "baixo") {
+            dispararSlash(l, 44);
+            som(920, 0.06, "triangle", 0.045); // "snap" da mordida/soco
+          } else if (tipoAtk === "especial") {
+            dispararSlash(l, 52, "#fecaca");
+          } else {
+            dispararSlash(l, 48);
+            som(330, 0.12, "triangle", 0.05);
+          }
+          if (g.avanca) poeira(l.x, l.direcao, 11); // arranque
+        }
+        if (ativoAgora && g.avanca) {
+          linhaVelocidade(l, tipoAtk === "especial" ? "#fca5a5" : "#e2e8f0");
+          if (tipoAtk === "especial") linhaVelocidade(l, "#fca5a5");
+          if (fAtk % 3 === 0) poeira(l.x, l.direcao, 3);
+        }
+        if (tipoAtk === "especial" && ativoAgora) {
+          furia(l, 2);
+          if (fAtk > g.inicio && (fAtk - g.inicio) % 6 === 0) {
+            dispararSlash(l, 50, "#fecaca"); // mordidas repetidas da fúria
+          }
+        }
+        if (g.avanca && fAtk === g.inicio + g.ativo) {
+          poeira(l.x, l.direcao, 13); // pouso/fim do avanço
         }
         if (l.ataque.frame >= g.inicio + g.ativo + g.fim) l.ataque = null;
       }
@@ -453,15 +626,55 @@
       // limites da arena
       var metade = l.cfg.largura / 2;
       l.x = Math.max(BORDA + metade, Math.min(LARGURA - BORDA - metade, l.x));
+
+      // rastro fantasma da sprite nos avanços (leve/especial/pesado)
+      if (l.ataque && l.cfg.sprite) {
+        var gR = l.ataque.golpe;
+        var fR = l.ataque.frame;
+        var tipoR = l.ataque.tipo;
+        var gravar =
+          ((tipoR === "leve" || tipoR === "baixo") &&
+            fR >= gR.inicio - 1 && fR < gR.inicio + gR.ativo + 3) ||
+          ((tipoR === "pesado" || tipoR === "varredura") &&
+            fR >= gR.inicio && fR < gR.inicio + gR.ativo) ||
+          (tipoR === "especial" && fR >= gR.inicio && fR < gR.inicio + gR.ativo);
+        if (gravar) {
+          var quadroR = quadroSprite(l);
+          if (quadroR) {
+            var poseR = poseAtaque(l);
+            var vidaR = tipoR === "especial" ? 16 : tipoR === "leve" || tipoR === "baixo" ? 11 : 9;
+            rastros.push({
+              img: quadroR.img, def: quadroR.def,
+              x: l.x + poseR.dx * l.direcao, y: l.y, direcao: l.direcao,
+              escalaX: poseR.escalaX, escalaY: poseR.escalaY,
+              vida: vidaR, vidaMax: vidaR,
+              alfa: tipoR === "especial" ? 0.34 : 0.33,
+              furia: tipoR === "especial",
+            });
+            if (rastros.length > 90) rastros.shift();
+          }
+        }
+      }
       l.entradaAnterior = Object.assign({}, entrada);
     }
 
     function passo() {
       // partículas e textos sempre andam (mesmo no hitstop)
       particulas = particulas.filter(function (p) {
-        p.x += p.vx; p.y += p.vy; p.vy += 0.25; p.vida--;
+        p.x += p.vx; p.y += p.vy;
+        if (p.tipo === "poeira") { p.vy -= 0.015; p.vx *= 0.94; p.tam += 0.4; }
+        else if (p.tipo === "furia") { p.vy -= 0.05; p.vx *= 0.96; }
+        else if (p.tipo === "estrela") { p.vy += 0.12; p.rot += p.vrot; }
+        else p.vy += 0.25;
+        p.vida--;
         return p.vida > 0;
       });
+      efeitos = efeitos.filter(function (e) {
+        if (e.tipo === "velocidade") e.x -= e.direcao * 7;
+        e.vida--;
+        return e.vida > 0;
+      });
+      rastros = rastros.filter(function (r) { r.vida--; return r.vida > 0; });
       textos = textos.filter(function (t) { t.y -= 0.8; t.vida--; return t.vida > 0; });
       if (tremor > 0) tremor *= 0.82;
 
@@ -564,18 +777,24 @@
         indice = Math.floor(agora / 130) % def.imagens.apanhando.length;
       } else if (l.ataque) {
         var g = l.ataque.golpe;
-        var total = g.inicio + g.ativo + g.fim;
         if (l.ataque.tipo === "especial") {
           anim = "pesado"; // fúria canina: mordidas em ciclo rápido
           indice = Math.floor(l.ataque.frame / 4) % def.imagens.pesado.length;
         } else if (l.ataque.tipo === "leve" || l.ataque.tipo === "baixo") {
+          // 3 quadros por fase: preparo, mordida (ativos), recuperação
           anim = "leve";
-          indice = Math.min(def.imagens.leve.length - 1,
-            Math.floor(l.ataque.frame / total * def.imagens.leve.length));
+          indice = l.ataque.frame < g.inicio ? 0
+            : l.ataque.frame < g.inicio + g.ativo ? 1 : 2;
+          indice = Math.min(def.imagens.leve.length - 1, indice);
         } else {
+          // 5 quadros por fase: preparo, arranque, impacto, pouso, volta
           anim = "pesado";
-          indice = Math.min(def.imagens.pesado.length - 1,
-            Math.floor(l.ataque.frame / total * def.imagens.pesado.length));
+          var fP = l.ataque.frame;
+          indice = fP < g.inicio * 0.55 ? 0
+            : fP < g.inicio ? 1
+            : fP < g.inicio + g.ativo ? 2
+            : fP < g.inicio + g.ativo + g.fim * 0.5 ? 3 : 4;
+          indice = Math.min(def.imagens.pesado.length - 1, indice);
         }
       } else if (l.defendendo > 0 || (l.agachado && l.noChao())) {
         anim = "defesa"; indice = 0;
@@ -591,16 +810,54 @@
       return { img: img, def: def };
     }
 
-    function desenharSprite(l, quadro) {
+    // op: {x, y, direcao, escalaX, escalaY, alfa, filtro}
+    function desenharSprite(l, quadro, op) {
+      op = op || {};
       var def = quadro.def;
       // canvas da sprite: 512x512, chão em y=478, em pé ~330px
       var tamanho = 512 * def.alturaDesenho / 330;
-      var yTopo = l.y - tamanho * 478 / 512;
       ctx.save();
-      ctx.translate(l.x, 0);
-      ctx.scale(l.direcao, 1); // arte olha para a direita; espelha p/ esquerda
-      if (l.flash > 0) ctx.filter = "brightness(2.4) saturate(0.15)";
-      ctx.drawImage(quadro.img, -tamanho / 2, yTopo, tamanho, tamanho);
+      if (typeof op.alfa === "number") ctx.globalAlpha = op.alfa;
+      // ancora nos pés: squash & stretch não descola do chão
+      ctx.translate(typeof op.x === "number" ? op.x : l.x,
+                    typeof op.y === "number" ? op.y : l.y);
+      ctx.scale((op.direcao || l.direcao) * (op.escalaX || 1), op.escalaY || 1);
+      if (op.filtro) ctx.filter = op.filtro;
+      else if (l && l.flash > 0) ctx.filter = "brightness(2.4) saturate(0.15)";
+      ctx.drawImage(quadro.img, -tamanho / 2, -tamanho * 478 / 512, tamanho, tamanho);
+      ctx.restore();
+    }
+
+    // Aura avermelhada pulsante do especial (atrás do lutador).
+    function desenharAura(l, quadro) {
+      var pulso = 0.5 + 0.5 * Math.sin(performance.now() / 70);
+      ctx.save();
+      ctx.shadowColor = "rgba(239,68,68,0.95)";
+      ctx.shadowBlur = 26 + 16 * pulso;
+      if (quadro) {
+        var pose = poseAtaque(l);
+        desenharSprite(l, quadro, {
+          x: l.x + pose.dx * l.direcao,
+          escalaX: pose.escalaX * (1.05 + 0.03 * pulso),
+          escalaY: pose.escalaY * (1.05 + 0.03 * pulso),
+          alfa: 0.5,
+          filtro: "brightness(1.5) saturate(2.2) hue-rotate(-18deg)",
+        });
+        desenharSprite(l, quadro, {
+          x: l.x + pose.dx * l.direcao,
+          escalaX: pose.escalaX * 1.12,
+          escalaY: pose.escalaY * 1.12,
+          alfa: 0.22,
+          filtro: "brightness(1.4) saturate(2.4) hue-rotate(-18deg)",
+        });
+      } else {
+        ctx.globalAlpha = 0.35 + 0.15 * pulso;
+        ctx.fillStyle = "#ef4444";
+        ctx.beginPath();
+        ctx.ellipse(l.x, l.y - l.cfg.altura / 2,
+          l.cfg.largura * 0.85, l.cfg.altura * 0.58, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
@@ -618,8 +875,14 @@
       var corEscura = l.flash > 0 ? "#e5e7eb" : cfg.corEscura;
 
       var quadro = quadroSprite(l);
+      if (l.ataque && l.ataque.tipo === "especial") desenharAura(l, quadro);
       if (quadro) {
-        desenharSprite(l, quadro);
+        var pose = poseAtaque(l);
+        desenharSprite(l, quadro, {
+          x: l.x + pose.dx * l.direcao,
+          escalaX: pose.escalaX,
+          escalaY: pose.escalaY,
+        });
       } else if (l.derrubado > 0) {
         // caído de lado
         ctx.fillStyle = cor;
@@ -756,6 +1019,109 @@
       ctx.strokeRect(x, y, w, 20);
     }
 
+    function desenharRastros() {
+      rastros.forEach(function (r) {
+        desenharSprite(null, { img: r.img, def: r.def }, {
+          x: r.x, y: r.y, direcao: r.direcao,
+          escalaX: r.escalaX, escalaY: r.escalaY,
+          alfa: r.alfa * (r.vida / r.vidaMax),
+          filtro: r.furia
+            ? "brightness(1.6) saturate(2.4) hue-rotate(-18deg)"
+            : "brightness(1.35) saturate(1.3)",
+        });
+      });
+    }
+
+    function desenharEfeitos() {
+      efeitos.forEach(function (e) {
+        var p = 1 - e.vida / e.vidaMax; // 0 -> 1
+        ctx.save();
+        if (e.tipo === "slash") {
+          // crescente de corte varrendo na frente do golpe
+          ctx.translate(e.x, e.y);
+          ctx.scale(e.direcao, 1);
+          ctx.rotate(e.inclinacao - 0.55 + p * 1.05);
+          ctx.globalAlpha = (1 - p * 0.72) * 0.95;
+          var r = e.raio * (0.82 + 0.3 * p);
+          ctx.beginPath();
+          ctx.arc(0, 0, r, -1.15, 1.15);
+          ctx.arc(r * 0.42, 0, r * 0.86, 1.05, -1.05, true);
+          ctx.closePath();
+          ctx.fillStyle = e.cor;
+          ctx.shadowColor = e.cor;
+          ctx.shadowBlur = 12;
+          ctx.fill();
+          // fio interno mais claro
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.9, -0.95, 0.95);
+          ctx.arc(r * 0.42, 0, r * 0.78, 0.88, -0.88, true);
+          ctx.closePath();
+          ctx.fillStyle = "#ffffff";
+          ctx.globalAlpha *= 0.85;
+          ctx.fill();
+        } else if (e.tipo === "velocidade") {
+          ctx.globalAlpha = (e.vida / e.vidaMax) * 0.55;
+          ctx.strokeStyle = e.cor;
+          ctx.lineWidth = 2.5;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(e.x, e.y);
+          ctx.lineTo(e.x - e.direcao * e.comp, e.y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      });
+    }
+
+    function desenharParticulas(somentePoeira) {
+      particulas.forEach(function (p) {
+        var ehPoeira = p.tipo === "poeira";
+        if (somentePoeira !== ehPoeira) return;
+        ctx.save();
+        if (ehPoeira) {
+          ctx.globalAlpha = (p.vida / p.vidaMax) * 0.32;
+          ctx.fillStyle = p.cor;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.tam, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.tipo === "estrela") {
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.globalAlpha = Math.min(1, p.vida / 10);
+          ctx.fillStyle = p.cor;
+          ctx.shadowColor = p.cor;
+          ctx.shadowBlur = 8;
+          ctx.beginPath();
+          for (var i = 0; i < 8; i++) {
+            var raioP = i % 2 === 0 ? p.tam : p.tam * 0.34;
+            var angP = i * Math.PI / 4;
+            var px = Math.cos(angP) * raioP;
+            var py = Math.sin(angP) * raioP;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+        } else if (p.tipo === "furia") {
+          ctx.globalAlpha = (p.vida / p.vidaMax) * 0.85;
+          ctx.fillStyle = p.cor;
+          ctx.shadowColor = p.cor;
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.tam, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#fde047";
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.tam * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.globalAlpha = Math.max(0, p.vida / 26);
+          ctx.fillStyle = p.cor;
+          ctx.fillRect(p.x - p.tam / 2, p.y - p.tam / 2, p.tam, p.tam);
+        }
+        ctx.restore();
+      });
+    }
+
     function desenhar() {
       ctx.save();
       if (tremor > 0.4) {
@@ -780,15 +1146,13 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
+      desenharParticulas(true); // poeira atrás dos lutadores
+      desenharRastros();
       desenharLutador(lutadores[0]);
       desenharLutador(lutadores[1]);
+      desenharEfeitos(); // slash e linhas de velocidade na frente
+      desenharParticulas(false);
 
-      particulas.forEach(function (p) {
-        ctx.globalAlpha = Math.max(0, p.vida / 26);
-        ctx.fillStyle = p.cor;
-        ctx.fillRect(p.x - p.tam / 2, p.y - p.tam / 2, p.tam, p.tam);
-      });
-      ctx.globalAlpha = 1;
       textos.forEach(function (t) {
         ctx.globalAlpha = Math.max(0, Math.min(1, t.vida / 22));
         ctx.fillStyle = t.cor;
@@ -909,7 +1273,10 @@
       },
       // ganchos de teste/validação
       _lutadores: lutadores,
-      _definirFase: function (novaFase) { fase = novaFase; faseFrame = 0; },
+      _definirFase: function (novaFase) {
+        fase = novaFase; faseFrame = 0;
+        if (novaFase === "luta") anuncio = "";
+      },
     };
   }
 
