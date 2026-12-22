@@ -89,7 +89,7 @@
       descricao: "O yorkshire da família (25cm). Baixinho e veloz, morde a canela — e o golpe forte gruda! Especial cheio: uiva e vira pastor alemão de 1m!", efeitoGolpe: "mordida",
       sprite: "luke",
       // Especial de transformação: barra cheia + especial = uivo de
-      // ~1s (vulnerável; apanhar cancela e perde metade da barra) e
+      // ~0,5s (vulnerável; apanhar cancela e perde metade da barra) e
       // vira pastor alemão de 1m (visual 128 pela fórmula). A barra
       // drena de 100 a 0 em 10s e é o relógio da forma; tudo fica
       // mais forte (dano ×1,5, velocidade +30%, crítico 20%).
@@ -97,7 +97,7 @@
         alturaRealM: 1.0,
         largura: 88, altura: 118, // hitbox do cachorro grande
         dano: 1.5, velocidade: 1.3, pulo: 1.12, critico: 0.20,
-        uivoFrames: 60, duracaoFrames: 600, reversaoFrames: 54,
+        uivoFrames: 30, duracaoFrames: 600, reversaoFrames: 54,
       },
     },
   };
@@ -157,11 +157,11 @@
         vitoria: ["vitoria_01.png", "vitoria_02.png", "vitoria_03.png",
                   "vitoria_04.png", "vitoria_05.png", "vitoria_06.png"],
         // uivo sentado (especial de transformação): 4 quadros em
-        // sequência ao longo dos 60 frames do uivo
+        // sequência ao longo dos 30 frames do uivo
         uivo: ["uivo_01.png", "uivo_02.png", "uivo_03.png", "uivo_04.png"],
         // transformação completa (yorkshire uivando e crescendo até
         // pastor, 8 quadros sem coleira): substitui o uivo sentado
-        // durante os 60 frames; escala de desenho interpola em
+        // durante os 30 frames; escala de desenho interpola em
         // quadroSprite p/ o crescimento fechar em 64 -> 128
         transforma: ["transforma_01.png", "transforma_02.png",
                      "transforma_03.png", "transforma_04.png",
@@ -573,7 +573,7 @@
       } catch (e) { /* sem som, sem problema */ }
     }
 
-    // Uivo sintetizado: sobe, sustenta tremendo e desce (~1s).
+    // Uivo sintetizado: sobe, sustenta tremendo e desce (~0,5s).
     function somUivo() {
       try {
         if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -583,9 +583,9 @@
         var ganho = audioCtx.createGain();
         osc.type = "sine";
         osc.frequency.setValueAtTime(392, t);
-        osc.frequency.exponentialRampToValueAtTime(784, t + 0.28);
-        osc.frequency.setValueAtTime(784, t + 0.62);
-        osc.frequency.exponentialRampToValueAtTime(494, t + 0.98);
+        osc.frequency.exponentialRampToValueAtTime(784, t + 0.14);
+        osc.frequency.setValueAtTime(784, t + 0.31);
+        osc.frequency.exponentialRampToValueAtTime(494, t + 0.49);
         // vibrato no trecho sustentado
         var lfo = audioCtx.createOscillator();
         var lfoGanho = audioCtx.createGain();
@@ -593,12 +593,12 @@
         lfoGanho.gain.value = 14;
         lfo.connect(lfoGanho).connect(osc.frequency);
         ganho.gain.setValueAtTime(0.0001, t);
-        ganho.gain.exponentialRampToValueAtTime(0.13, t + 0.16);
-        ganho.gain.setValueAtTime(0.13, t + 0.72);
-        ganho.gain.exponentialRampToValueAtTime(0.001, t + 1.0);
+        ganho.gain.exponentialRampToValueAtTime(0.13, t + 0.08);
+        ganho.gain.setValueAtTime(0.13, t + 0.36);
+        ganho.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
         osc.connect(ganho).connect(audioCtx.destination);
         osc.start(t); lfo.start(t);
-        osc.stop(t + 1.02); lfo.stop(t + 1.02);
+        osc.stop(t + 0.52); lfo.stop(t + 0.52);
       } catch (e) { /* sem som, sem problema */ }
     }
 
@@ -1136,13 +1136,13 @@
       if (l.invulneravel > 0) l.invulneravel--;
       if (l.derrubado > 0 && l.derrubado < 9000) l.derrubado--;
 
-      // Uivo de transformação: parado e vulnerável por ~1s; se
+      // Uivo de transformação: parado e vulnerável por ~0,5s; se
       // completar sem apanhar, vira pastor alemão.
       if (l.uivando > 0) {
         l.uivando--;
         l.agachado = false;
         l.impulsoX = 0;
-        if (l.uivando % 12 === 0) {
+        if (l.uivando % 6 === 0) {
           // ondinhas sobem junto com a cabeça enquanto ele cresce
           var totalU = l.cfg.formaPastor.uivoFrames;
           var progU = (totalU - l.uivando) / totalU;
@@ -1568,12 +1568,12 @@
           Math.floor(decorridoRev / (totalRev / def.imagens.reverte.length)));
         escalaQuadro = 1 + 0.15 * (indice / (def.imagens.reverte.length - 1));
       } else if (l.uivando > 0 && (def.imagens.transforma || def.imagens.uivo)) {
-        // uivo de transformação: 8 quadros crescendo nos 60 frames
+        // uivo de transformação: 8 quadros crescendo nos 30 frames
         // (yorkshire sentado uivando -> pastor em pose de luta).
         // A folha cresce só ~1,55x; a escala 0,72->1,0 (vezes 2,
         // porque a def ainda é a do Luke de 64) fecha o 64->128.
         anim = def.imagens.transforma ? "transforma" : "uivo";
-        var totalUivo = (l.cfg.formaPastor && l.cfg.formaPastor.uivoFrames) || 60;
+        var totalUivo = (l.cfg.formaPastor && l.cfg.formaPastor.uivoFrames) || 30;
         var decorridoUivo = totalUivo - l.uivando;
         indice = Math.min(def.imagens[anim].length - 1,
           Math.floor(decorridoUivo / (totalUivo / def.imagens[anim].length)));

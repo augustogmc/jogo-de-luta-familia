@@ -26,7 +26,7 @@ como blocos por enquanto.
   recuperação; ao soltar, o defensor ganha um breve respiro invulnerável.
   A CPU também usa a grudenta e também se debate para sair.
 - **Transformação do Luke (especial de uivo):** com a barra de especial
-  cheia, o botão especial faz o Luke **uivar por ~1 segundo** (lua cheia
+  cheia, o botão especial faz o Luke **uivar por ~0,5 segundo** (lua cheia
   no fundo) e se transformar num **pastor alemão de 1m** (visual 128
   pela fórmula de proporção, o dobro dos 64 do yorkshire). A **barra
   drena de 100 a 0 em 10 segundos e é o relógio da forma**; durante ela
