@@ -1,8 +1,9 @@
 # Jogo de Luta da Família 🥊
 
 Jogo de luta 2D estilo Street Fighter, em tom de zoeira, com a família:
-**Você, Namorada, Sogro, Pai e o Luke** (o yorkshire, que morde a canela).
-O Luke já tem sprites de verdade; os demais seguem como blocos por enquanto.
+**Você, Bia, Sogro, Pai e o Luke** (o yorkshire, que morde a canela).
+Luke e Bia (a psicóloga) já têm sprites de verdade; os demais seguem
+como blocos por enquanto.
 
 - **Tela do jogo** (`index.html`): abre no computador/TV, mostra o **QR Code do
   Jogador 1** e o **QR Code do Jogador 2**. Escanear já entra no controle e
@@ -22,11 +23,47 @@ O Luke já tem sprites de verdade; os demais seguem como blocos por enquanto.
   celular) e evita os ticks restantes. Se errar, o Luke fica vulnerável na
   recuperação; ao soltar, o defensor ganha um breve respiro invulnerável.
   A CPU também usa a grudenta e também se debate para sair.
+- **Transformação do Luke (especial de uivo):** com a barra de especial
+  cheia, o botão especial faz o Luke **uivar por ~1 segundo** (lua cheia
+  no fundo) e se transformar num **pastor alemão de 1m** (visual 128
+  pela fórmula de proporção, o dobro dos 64 do yorkshire). A **barra
+  drena de 100 a 0 em 10 segundos e é o relógio da forma**; durante ela
+  o especial não reativa nem a barra recarrega por golpes, e ao zerar
+  ele encolhe de volta com um espirro. Na forma pastor **tudo fica mais
+  forte**: dano ×1,5 (leve 8, grudenta 9+5+5=19, varredura 14),
+  velocidade +30%, pulo mais alto, alcance maior, mordida na cintura e
+  **crítico de 20%**. Como ele cresceu, o soco alto dos humanos passa a
+  acertar. Apanhar durante o uivo **cancela a transformação e perde
+  metade da barra**. Fim do round/KO encerra a forma. A CPU também
+  transforma. O uivo e o pastor têm **sprites próprias**
+  (`sprites/luke/uivo_*.png` e `sprites/pastor/`): idle, trote,
+  mordida, defesa, apanhando, derrubado, KO deitado e vitória
+  sentado dando a patinha.
 - **Crítico:** todo golpe que acerta (não em defesa) tem **10% de chance**
   de causar **1,5× de dano**, com estrela dourada e texto "CRÍTICO!". Não
   vale no especial nem nos ticks da grudenta (vale na mordida inicial).
-- **Efeitos por personagem:** mordida fecha (mandíbulas + "NHAC!"), corte
-  risca (arco/slash, reservado para golpes de garra no futuro).
+  O crítico da psicóloga se chama **"INSIGHT!"**.
+- **Bia, a psicóloga:** golpe leve **Escuta Ativa** (tapinha com a
+  prancheta), pesado **Diagnóstico** (arremessa o livro grosso) e golpe
+  agachado **Regressão** (pêndulo de hipnose baixo, com espirais roxas;
+  a varredura derruba como sempre). Efeito de golpe próprio: espiral de
+  hipnose + balõezinhos de pensamento, sem slash. Se o Luke grudar nela,
+  a animação é específica: ele na canela e ela se debatendo para sair.
+  No KO ela deita no divã de terapia; na vitória, senta e anota na
+  prancheta ("seu tempo acabou").
+- **Altura proporcional (comprimida):** a altura visual vem da altura
+  real pela fórmula `165 × √(alturaRealM ÷ 1,65)` — Bia (1,65m) tem
+  165 e o Luke (25cm) 64, em **unidades lógicas** da arena 960×540
+  (não px físicos). Você/Sogro/Pai entram na mesma fórmula quando as
+  alturas reais forem informadas.
+- **Escala responsiva:** a arena lógica é fixa e a tela só multiplica
+  tudo por um único fator (letterbox 16:9, escala X == Y, nitidez via
+  `devicePixelRatio`), então a proporção entre personagens é a mesma
+  no celular (em pé ou deitado), no computador e na TV; girar o
+  aparelho no meio da luta não reinicia nada.
+- **Efeitos por personagem:** mordida fecha (mandíbulas + "NHAC!"), mente
+  hipnotiza (espiral roxa), corte risca (arco/slash, reservado para
+  golpes de garra no futuro).
 
 Site estático, sem build: HTML/CSS/JS puro. A ponte em tempo real entre
 celular e tela é o **Supabase Realtime** (Broadcast + Presence), um canal
@@ -116,3 +153,8 @@ fatia os quadros e normaliza escala/alinhamento); o mapeamento
 estado -> animação fica na tabela `SPRITES` do `game.js`.
 Luke completo: idle, trote (andar), pular, mordidas, defesa, apanhando,
 derrubado, levantando, KO e vitória.
+Bia (psicóloga) completa (Partes 1+2+3): idle, andar, leve (Escuta
+Ativa), pesado (Diagnóstico), regressão, pular, defesa, apanhando,
+derrubada, levantando, KO no divã, vitória sentada anotando e grudada
+(Luke na canela dela, arte específica do grude). Especial ainda
+provisório (cicla o arremesso de livro).

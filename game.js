@@ -8,47 +8,97 @@
 (function () {
   "use strict";
 
+  // Resolução lógica interna fixa (unidades do jogo, não px
+  // físicos): física, hitboxes e alturas (Bia 165, Luke 64) vivem
+  // neste espaço 960×540. A tela só multiplica tudo por um único
+  // fator (escala X == escala Y), então a proporção entre os
+  // personagens é idêntica no celular, no computador e na TV.
   var LARGURA = 960;
   var ALTURA = 540;
   var CHAO = 470;
   var BORDA = 46;
 
+  // Fator único para caber a arena lógica no espaço disponível
+  // sem distorcer (letterbox): o menor dos dois eixos manda.
+  function escalaParaTela(larguraDisp, alturaDisp) {
+    if (!(larguraDisp > 0) || !(alturaDisp > 0)) return 1;
+    return Math.min(larguraDisp / LARGURA, alturaDisp / ALTURA);
+  }
+
   // ----------------------------------------------------------
   // TABELA DE PERSONAGENS — balanceamento em um lugar só
-  // altura/largura em px; velocidade px/frame; alcance multiplica
-  // o alcance dos golpes; dano multiplica o dano base.
+  // altura/largura em px (hitbox); velocidade px/frame; alcance
+  // multiplica o alcance dos golpes; dano multiplica o dano base.
+  //
+  // Altura visual proporcional (comprimida) a partir da altura
+  // real: alturaVisual = 165 × √(alturaRealM ÷ 1,65). A raiz
+  // quadrada preserva quem é maior e a diferença relativa sem o
+  // Luke (25cm) virar um borrão de 25px nem a Bia (1,65m) estourar
+  // a arena: Bia = 165px, Luke = 64px (razão 2,57×; a real é 6,6×).
+  // Quem ainda não tem alturaRealM mantém o tamanho visual atual
+  // (o da hitbox, bloco) até o Augusto passar a altura real.
   // ----------------------------------------------------------
+  var ALTURA_REAL_REFERENCIA_M = 1.65;
+  var ALTURA_VISUAL_REFERENCIA_PX = 165;
+  var EXPOENTE_ALTURA = 0.5;
+  function alturaVisualDe(cfg) {
+    if (typeof cfg.alturaRealM !== "number") return cfg.altura;
+    return Math.round(ALTURA_VISUAL_REFERENCIA_PX *
+      Math.pow(cfg.alturaRealM / ALTURA_REAL_REFERENCIA_M, EXPOENTE_ALTURA));
+  }
+
   var PERSONAGENS = {
     voce: {
       nome: "Você", cor: "#3b82f6", corEscura: "#1d4ed8",
+      // alturaRealM: aguardando o Augusto passar (mantém 150px)
       largura: 56, altura: 150, velocidade: 4.3, pulo: 13.6,
       vida: 100, dano: 1.0, alcance: 1.0, cachorro: false,
       descricao: "Equilibrado em tudo.", efeitoGolpe: "corte",
     },
     namorada: {
-      nome: "Namorada", cor: "#ec4899", corEscura: "#be185d",
-      largura: 48, altura: 138, velocidade: 5.3, pulo: 14.6,
+      nome: "Bia", cor: "#ec4899", corEscura: "#be185d",
+      // hitbox escalada com o visual 150->165px (×1,1): 48×138 -> 53×152
+      largura: 53, altura: 152, velocidade: 5.3, pulo: 14.6,
+      alturaRealM: 1.65,
       vida: 90, dano: 0.85, alcance: 0.92, cachorro: false,
-      descricao: "Rápida, bate e sai.", efeitoGolpe: "corte",
+      descricao: "Psicóloga recém-formada (1,65m). Rápida, lê a mente e derruba com regressão!",
+      efeitoGolpe: "mente", sprite: "namorada",
+      corAura: "#a855f7",
+      filtroAura: "brightness(1.45) saturate(2.2) hue-rotate(38deg)",
     },
     sogro: {
       nome: "Sogro", cor: "#f97316", corEscura: "#c2410c",
+      // alturaRealM: aguardando o Augusto passar (mantém 168px)
       largura: 76, altura: 168, velocidade: 3.2, pulo: 11.6,
       vida: 122, dano: 1.32, alcance: 1.16, cachorro: false,
       descricao: "Grande, lento e forte.", efeitoGolpe: "corte",
     },
     pai: {
       nome: "Pai", cor: "#22c55e", corEscura: "#15803d",
+      // alturaRealM: aguardando o Augusto passar (mantém 152px)
       largura: 60, altura: 152, velocidade: 3.9, pulo: 12.6,
       vida: 116, dano: 1.05, alcance: 1.02, cachorro: false,
       descricao: "Muita vida, aguenta pancada.", efeitoGolpe: "corte",
     },
     cachorro: {
       nome: "Luke", cor: "#d6a35c", corEscura: "#a16207",
-      largura: 68, altura: 58, velocidade: 6.1, pulo: 15.5,
+      // hitbox escalada com o visual 90->64px (×0,711): 68×58 -> 48×41
+      largura: 48, altura: 41, velocidade: 6.1, pulo: 15.5,
+      alturaRealM: 0.25,
       vida: 86, dano: 0.9, alcance: 0.78, cachorro: true,
-      descricao: "O yorkshire da família. Baixinho e veloz, morde a canela — e o golpe forte gruda!", efeitoGolpe: "mordida",
+      descricao: "O yorkshire da família (25cm). Baixinho e veloz, morde a canela — e o golpe forte gruda! Especial cheio: uiva e vira pastor alemão de 1m!", efeitoGolpe: "mordida",
       sprite: "luke",
+      // Especial de transformação: barra cheia + especial = uivo de
+      // ~1s (vulnerável; apanhar cancela e perde metade da barra) e
+      // vira pastor alemão de 1m (visual 128 pela fórmula). A barra
+      // drena de 100 a 0 em 10s e é o relógio da forma; tudo fica
+      // mais forte (dano ×1,5, velocidade +30%, crítico 20%).
+      formaPastor: {
+        alturaRealM: 1.0,
+        largura: 88, altura: 118, // hitbox do cachorro grande
+        dano: 1.5, velocidade: 1.3, pulo: 1.12, critico: 0.20,
+        uivoFrames: 60, duracaoFrames: 600,
+      },
     },
   };
   var ORDEM = ["voce", "namorada", "sogro", "pai", "cachorro"];
@@ -57,15 +107,32 @@
   // SPRITES — personagens com arte de verdade (os demais seguem
   // como blocos). Quadros 512x512 transparentes, ancorados pela
   // linha do chão (y=478 no canvas da sprite, personagem em pé
-  // com ~330px). alturaDesenho = altura visual em pé no jogo;
-  // a hitbox continua sendo a da tabela PERSONAGENS.
+  // com ~330px). alturaDesenho (altura visual em pé no jogo) é
+  // derivada de alturaRealM pela fórmula de proporção comprimida
+  // (ver PERSONAGENS), não um número solto aqui; a hitbox continua
+  // sendo a da tabela PERSONAGENS.
   // Gerados por ferramentas/processar_sprites.py.
   // ----------------------------------------------------------
   var SPRITES = {
     luke: {
       pasta: "sprites/luke/",
-      alturaDesenho: 90,
+      personagem: "cachorro",
       selecao: "idle_01.png",
+      // card proporcional à Bia (90px p/ 1,65m): Luke visual ~35px;
+      // a imagem é o canvas 512 inteiro (cachorro ~330px nele)
+      alturaSelecao: 54,
+      // sombra de contato por pose: [largura total, deslocamento do
+      // centro] em px do jogo, medidos na base real de cada sprite
+      // (faixa inferior do canvas) e escalados p/ o visual de 64px
+      // (×64/90); lista = um valor por quadro
+      sombra: {
+        idle: [58, -1], andar: [60, -1], pular: [58, -1],
+        leve: [77, -3], pesado: [73, -1], defesa: [64, -1],
+        apanhando: [63, -1],
+        derrubado: [[60, -6], [78, -4], [84, 0]],
+        levantando: [[82, 0], [77, -2]],
+        ko: [84, 0], vitoria: [67, -1], uivo: [50, -2],
+      },
       animacoes: {
         idle: ["idle_01.png", "idle_02.png", "idle_03.png",
                "idle_04.png", "idle_05.png", "idle_06.png"],
@@ -85,6 +152,113 @@
         ko: ["ko_01.png", "ko_02.png"],
         vitoria: ["vitoria_01.png", "vitoria_02.png", "vitoria_03.png",
                   "vitoria_04.png", "vitoria_05.png", "vitoria_06.png"],
+        // uivo sentado (especial de transformação): 4 quadros em
+        // sequência ao longo dos 60 frames do uivo
+        uivo: ["uivo_01.png", "uivo_02.png", "uivo_03.png", "uivo_04.png"],
+      },
+    },
+    // Pastor alemão (forma transformada do Luke, 1m -> 128): arte
+    // própria em sprites/pastor/ com os mesmos nomes de animação do
+    // Luke; defSpriteDe() troca p/ esta def enquanto l.pastor.
+    // leve/baixo/pesado-grudenta usam a mesma mordida por fases;
+    // defesa/agachado é a cabeça baixa se sacudindo; KO deitado de
+    // lado com olho em X. (Folhas atuais ainda têm coleira; as sem
+    // coleira entram trocando os PNGs, sem mudar este mapeamento.)
+    pastor: {
+      pasta: "sprites/pastor/",
+      personagem: "cachorro",
+      alturaRealM: 1.0,
+      msIdle: 220,
+      msAndar: 95,
+      // sombra de contato por pose, medida na base real das sprites
+      // e escalada p/ o visual de 128 (corpo comprido = sombra larga)
+      sombra: {
+        idle: [126, 2], andar: [112, -3], pular: [110, -4],
+        leve: [140, 2], pesado: [140, 2],
+        defesa: [131, 5], agachado: [131, 5], apanhando: [120, -10],
+        derrubado: [[137, -5], [160, 3], [160, 3]],
+        levantando: [131, 5],
+        ko: [160, 3], vitoria: [109, -3],
+      },
+      animacoes: {
+        idle: ["idle_01.png", "idle_02.png", "idle_03.png", "idle_04.png"],
+        andar: ["andar_01.png", "andar_02.png", "andar_03.png",
+                "andar_04.png", "andar_05.png", "andar_06.png"],
+        pular: ["pular_01.png"],
+        leve: ["mordida_01.png", "mordida_02.png",
+               "mordida_03.png", "mordida_04.png"],
+        pesado: ["mordida_01.png", "mordida_02.png",
+                 "mordida_03.png", "mordida_04.png"],
+        defesa: ["defesa_01.png"],
+        agachado: ["defesa_01.png"],
+        apanhando: ["apanhando_01.png", "apanhando_02.png"],
+        derrubado: ["derrubado_01.png", "derrubado_02.png",
+                    "derrubado_03.png"],
+        levantando: ["levantando_01.png", "idle_01.png"],
+        ko: ["ko_01.png", "ko_02.png"],
+        vitoria: ["vitoria_01.png", "vitoria_02.png",
+                  "vitoria_03.png", "vitoria_04.png"],
+      },
+    },
+    // Psicóloga completa (Partes 1+2+3): idle/andar/leve/pesado/
+    // regressão + pular/defesa/apanhando/derrubada + KO no divã,
+    // vitória sentada anotando e grudada (Luke na canela dela, arte
+    // específica do grude). mapaAtaque: baixo e varredura são a
+    // Regressão (pêndulo baixo); especial provisório cicla o
+    // arremesso de livro do pesado. vitoriaSequencia: senta, anota,
+    // fecha a prancheta e ergue o pêndulo (1->4, depois alterna 3/4)
+    // em vez de loopar todos os quadros.
+    namorada: {
+      pasta: "sprites/namorada/",
+      personagem: "namorada",
+      selecao: "selecao.png",
+      alturaSelecao: 90, // recorte justo: cabe inteiro no card
+      msIdle: 210,
+      msAndar: 120,
+      vitoriaSequencia: true,
+      // sombra de contato por pose (idem Luke), escalada p/ o visual
+      // de 165px (×1,1): idle estreita sob os pés (deslocada p/ trás,
+      // a prancheta puxa o centro da sprite), KO larga acompanhando
+      // o divã, vitória a cadeira
+      sombra: {
+        idle: [55, -12], andar: [68, -3], pular: [62, -4],
+        leve: [88, -7], pesado: [86, -3], regressao: [97, -1],
+        defesa: [95, 0], agachado: [92, 0], apanhando: [95, 10],
+        derrubado: [[84, 15], [141, 0], [141, 0]],
+        levantando: [[81, -4], [59, -6]],
+        ko: [202, -4], vitoria: [114, 1], grudada: [77, -3],
+      },
+      mapaAtaque: {
+        leve: "leve", baixo: "regressao", pesado: "pesado",
+        varredura: "regressao", especial: "pesado",
+      },
+      animacoes: {
+        idle: ["idle_01.png", "idle_02.png", "idle_03.png",
+               "idle_04.png", "idle_05.png"],
+        andar: ["andar_01.png", "andar_02.png", "andar_03.png",
+                "andar_04.png", "andar_05.png", "andar_06.png"],
+        pular: ["pular_01.png", "pular_02.png", "pular_03.png"],
+        leve: ["leve_01.png", "leve_02.png", "leve_03.png", "leve_04.png"],
+        pesado: ["pesado_01.png", "pesado_02.png", "pesado_03.png",
+                 "pesado_04.png", "pesado_05.png"],
+        regressao: ["regressao_01.png", "regressao_02.png",
+                    "regressao_03.png", "regressao_04.png"],
+        // defesa_01 em pé / defesa_02 encolhida (também é o agachado:
+        // prancheta na frente, "limites saudáveis")
+        defesa: ["defesa_01.png", "defesa_02.png"],
+        agachado: ["defesa_02.png"],
+        apanhando: ["apanhando_01.png", "apanhando_02.png",
+                    "apanhando_03.png"],
+        derrubado: ["derrubada_01.png", "derrubada_02.png",
+                    "derrubada_02.png"],
+        levantando: ["derrubada_03.png", "derrubada_04.png"],
+        ko: ["ko_01.png", "ko_02.png"],
+        vitoria: ["vitoria_01.png", "vitoria_02.png",
+                  "vitoria_03.png", "vitoria_04.png"],
+        // Luke grudado na canela dela tentando se soltar: substitui
+        // o Luke desenhado por cima quando ela é a defensora
+        grudada: ["grudada_01.png", "grudada_02.png",
+                  "grudada_03.png", "grudada_04.png"],
       },
     },
   };
@@ -92,6 +266,12 @@
   // o desenho cai para o bloco de sempre.
   Object.keys(SPRITES).forEach(function (chaveSprite) {
     var def = SPRITES[chaveSprite];
+    // altura visual derivada da altura real (proporção comprimida);
+    // a forma pastor declara a própria alturaRealM (1,0m -> 128)
+    def.alturaDesenho = alturaVisualDe(
+      typeof def.alturaRealM === "number"
+        ? { alturaRealM: def.alturaRealM }
+        : PERSONAGENS[def.personagem]);
     def.imagens = {};
     Object.keys(def.animacoes).forEach(function (anim) {
       def.imagens[anim] = def.animacoes[anim].map(function (arquivo) {
@@ -105,23 +285,50 @@
   // Golpes: frames a 60fps. banda = altura do golpe medida a partir
   // dos pés (baixo..alto). É isso que faz o soco alto passar por
   // cima do cachorro e de quem agacha.
-  function golpesDe(cfg) {
-    if (cfg.cachorro) {
+  function golpesDe(cfg, pastor) {
+    if (cfg.cachorro && pastor) {
+      // Pastor alemão (1m): focinho grande morde na cintura (bandas
+      // médias), alcance maior e empurrão mais forte. O dano ×1,5
+      // entra pelo multiplicador do lutador (danoTick 4 p/ o tick
+      // arredondar p/ 5: grudenta 9+5+5=19). O "especial" aqui é
+      // só reserva: na forma, o botão especial não faz nada.
       return {
-        leve:    { nome: "Mordida",      inicio: 5,  ativo: 4, fim: 9,  alcance: 46, bandaBaixo: 6,  bandaAlto: 44, dano: 6,  empurrao: 3,  atordoa: 12 },
-        pesado:  { nome: "Mordida grudenta", inicio: 11, ativo: 6, fim: 20, alcance: 52, bandaBaixo: 8,  bandaAlto: 54, dano: 11, empurrao: 7,  atordoa: 18, avanca: 5,
+        leve:    { nome: "Mordida",      inicio: 5,  ativo: 4, fim: 9,  alcance: 80, bandaBaixo: 30, bandaAlto: 84, dano: 6,  empurrao: 4.5, atordoa: 13 },
+        pesado:  { nome: "Mordida grudenta", inicio: 11, ativo: 6, fim: 20, alcance: 86, bandaBaixo: 28, bandaAlto: 80, dano: 11, empurrao: 9, atordoa: 19, avanca: 6,
+                   gruda: true, danoInicial: 7, danoTick: 4, ticks: 2, duracaoGrude: 60 },
+        baixo:   { nome: "Mordida",      inicio: 5,  ativo: 4, fim: 9,  alcance: 80, bandaBaixo: 8,  bandaAlto: 48, dano: 6,  empurrao: 4.5, atordoa: 13 },
+        varredura:{ nome: "Mordida forte",inicio: 13, ativo: 5, fim: 20, alcance: 88, bandaBaixo: 2,  bandaAlto: 44, dano: 10, empurrao: 8,  atordoa: 17, derruba: true },
+        especial:{ nome: "Uivo",         inicio: 8,  ativo: 18, fim: 22, alcance: 86, bandaBaixo: 28, bandaAlto: 90, dano: 17, empurrao: 11, atordoa: 26, avanca: 11, derruba: true },
+      };
+    }
+    if (cfg.cachorro) {
+      // bandas escaladas com o corpo menor (×64/90): mordida na
+      // canela. Alcance +13 em cada golpe compensa a largura menor
+      // (68->48): a caixa parte da frente do corpo, então sem isso
+      // ele teria que colar 10px mais perto p/ acertar da mesma
+      // distância de centro a centro de antes.
+      return {
+        leve:    { nome: "Mordida",      inicio: 5,  ativo: 4, fim: 9,  alcance: 59, bandaBaixo: 4,  bandaAlto: 31, dano: 6,  empurrao: 3,  atordoa: 12 },
+        pesado:  { nome: "Mordida grudenta", inicio: 11, ativo: 6, fim: 20, alcance: 65, bandaBaixo: 6,  bandaAlto: 38, dano: 11, empurrao: 7,  atordoa: 18, avanca: 5,
                    gruda: true, danoInicial: 7, danoTick: 3, ticks: 2, duracaoGrude: 60 },
-        baixo:   { nome: "Mordida",      inicio: 5,  ativo: 4, fim: 9,  alcance: 46, bandaBaixo: 4,  bandaAlto: 38, dano: 6,  empurrao: 3,  atordoa: 12 },
-        varredura:{ nome: "Mordida forte",inicio: 13, ativo: 5, fim: 20, alcance: 54, bandaBaixo: 2,  bandaAlto: 34, dano: 10, empurrao: 6,  atordoa: 16, derruba: true },
-        especial:{ nome: "Fúria canina", inicio: 8,  ativo: 18, fim: 22, alcance: 56, bandaBaixo: 4,  bandaAlto: 60, dano: 17, empurrao: 11, atordoa: 26, avanca: 11, derruba: true },
+        baixo:   { nome: "Mordida",      inicio: 5,  ativo: 4, fim: 9,  alcance: 59, bandaBaixo: 3,  bandaAlto: 27, dano: 6,  empurrao: 3,  atordoa: 12 },
+        varredura:{ nome: "Mordida forte",inicio: 13, ativo: 5, fim: 20, alcance: 67, bandaBaixo: 2,  bandaAlto: 24, dano: 10, empurrao: 6,  atordoa: 16, derruba: true },
+        // especial do Luke não é golpe: é o uivo que transforma em
+        // pastor alemão (ver tentarAtacar); esta entrada é reserva
+        especial:{ nome: "Uivo", inicio: 8,  ativo: 18, fim: 22, alcance: 69, bandaBaixo: 3,  bandaAlto: 43, dano: 17, empurrao: 11, atordoa: 26, avanca: 11, derruba: true },
       };
     }
     return {
       leve:    { nome: "Soco",     inicio: 6,  ativo: 4, fim: 10, alcance: 50, bandaBaixo: cfg.altura - 44, bandaAlto: cfg.altura - 8,  dano: 6,  empurrao: 3,  atordoa: 12 },
-      pesado:  { nome: "Chute",    inicio: 12, ativo: 5, fim: 17, alcance: 62, bandaBaixo: 44, bandaAlto: 96,  dano: 11, empurrao: 6.5, atordoa: 18 },
-      baixo:   { nome: "Soco baixo", inicio: 7, ativo: 4, fim: 11, alcance: 52, bandaBaixo: 8, bandaAlto: 48, dano: 5, empurrao: 2.5, atordoa: 11 },
+      // bandaBaixo 34 (era 44): com o Luke a 41px de hitbox, o chute/
+      // livro precisa descer até ele; continua passando por cima de
+      // quem está derrubado (34px)
+      pesado:  { nome: "Chute",    inicio: 12, ativo: 5, fim: 17, alcance: 62, bandaBaixo: 34, bandaAlto: 96,  dano: 11, empurrao: 6.5, atordoa: 18 },
+      // alcance 58 (era 52): o Luke mais estreito (48px) ficava fora
+      // da regressão/soco baixo à distância de contato de antes
+      baixo:   { nome: "Soco baixo", inicio: 7, ativo: 4, fim: 11, alcance: 58, bandaBaixo: 8, bandaAlto: 48, dano: 5, empurrao: 2.5, atordoa: 11 },
       varredura:{ nome: "Varredura", inicio: 14, ativo: 5, fim: 21, alcance: 66, bandaBaixo: 2, bandaAlto: 34, dano: 9, empurrao: 5, atordoa: 15, derruba: true },
-      especial:{ nome: "Especial", inicio: 9,  ativo: 16, fim: 24, alcance: 58, bandaBaixo: 40, bandaAlto: 110, dano: 17, empurrao: 11, atordoa: 26, avanca: 10.5, derruba: true },
+      especial:{ nome: "Especial", inicio: 9,  ativo: 16, fim: 24, alcance: 58, bandaBaixo: 34, bandaAlto: 110, dano: 17, empurrao: 11, atordoa: 26, avanca: 10.5, derruba: true },
     };
   }
 
@@ -152,19 +359,64 @@
     this.grudado = 0;     // frames restantes grudado no oponente (atacante)
     this.preso = 0;       // frames restantes com o Luke grudado (defensor)
     this.invulneravel = 0; // respiro depois de se soltar do grude
+    this.uivando = 0;     // frames restantes do uivo de transformação
+    this.pastor = false;  // forma pastor alemão ativa (barra drenando)
     this.entradaAnterior = entradaVazia();
     this.iaProximaDecisao = 0;
     this.iaEntrada = entradaVazia();
     this.iaApertos = {};
   }
+  // --- forma atual (Luke 25cm x pastor alemão 1m) ---
+  // Tudo que depende do tamanho/buff lê daqui, nunca de cfg direto,
+  // para a transformação valer em hitbox, sombra, HUD e dano.
+  Lutador.prototype.forma = function () {
+    return this.pastor && this.cfg.formaPastor ? this.cfg.formaPastor : null;
+  };
+  Lutador.prototype.alturaRealEfetiva = function () {
+    var f = this.forma();
+    return f ? f.alturaRealM : this.cfg.alturaRealM;
+  };
+  Lutador.prototype.alturaVisual = function () {
+    return alturaVisualDe({
+      alturaRealM: this.alturaRealEfetiva(), altura: this.cfg.altura,
+    });
+  };
+  Lutador.prototype.larguraAtual = function () {
+    var f = this.forma();
+    return f ? f.largura : this.cfg.largura;
+  };
+  Lutador.prototype.alturaHitbox = function () {
+    var f = this.forma();
+    return f ? f.altura : this.cfg.altura;
+  };
+  Lutador.prototype.velocidadeAtual = function () {
+    var f = this.forma();
+    return this.cfg.velocidade * (f ? f.velocidade : 1);
+  };
+  Lutador.prototype.puloAtual = function () {
+    var f = this.forma();
+    return this.cfg.pulo * (f ? f.pulo : 1);
+  };
+  Lutador.prototype.multiplicadorDano = function () {
+    var f = this.forma();
+    return this.cfg.dano * (f ? f.dano : 1);
+  };
+  Lutador.prototype.chanceCritico = function () {
+    var f = this.forma();
+    return f ? f.critico : 0.10;
+  };
+  Lutador.prototype.nomeExibido = function () {
+    return this.pastor ? "LUKE 🐺" : this.cfg.nome;
+  };
   Lutador.prototype.alturaAtual = function () {
     if (this.derrubado > 0) return 34;
-    return this.agachado && this.noChao() ? this.cfg.altura * 0.62 : this.cfg.altura;
+    return this.agachado && this.noChao()
+      ? this.alturaHitbox() * 0.62 : this.alturaHitbox();
   };
   Lutador.prototype.noChao = function () { return this.y >= CHAO - 0.01; };
   Lutador.prototype.caixaCorpo = function () {
     var h = this.alturaAtual();
-    var w = this.derrubado > 0 ? this.cfg.altura * 0.9 : this.cfg.largura;
+    var w = this.derrubado > 0 ? this.alturaHitbox() * 0.9 : this.larguraAtual();
     return { x: this.x - w / 2, y: this.y - h, w: w, h: h };
   };
   Lutador.prototype.caixaGolpe = function () {
@@ -173,7 +425,7 @@
     var f = this.ataque.frame;
     if (f < g.inicio || f >= g.inicio + g.ativo) return null;
     var alcance = g.alcance * this.cfg.alcance;
-    var frente = this.x + (this.cfg.largura / 2) * this.direcao;
+    var frente = this.x + (this.larguraAtual() / 2) * this.direcao;
     return {
       x: this.direcao > 0 ? frente : frente - alcance,
       y: this.y - g.bandaAlto,
@@ -183,7 +435,8 @@
   };
   Lutador.prototype.ocupado = function () {
     return this.ataque || this.atordoado > 0 || this.defendendo > 0 ||
-      this.derrubado > 0 || this.grudado > 0 || this.preso > 0;
+      this.derrubado > 0 || this.grudado > 0 || this.preso > 0 ||
+      this.uivando > 0;
   };
 
   function colidem(a, b) {
@@ -198,8 +451,57 @@
   // ----------------------------------------------------------
   function criarPartida(canvas, opcoes) {
     var ctx = canvas.getContext("2d");
-    canvas.width = LARGURA;
-    canvas.height = ALTURA;
+
+    // Escala responsiva: o desenho continua em unidades lógicas
+    // 960×540; só o tamanho exibido e a resolução do backing
+    // store mudam com a tela (nitidez via devicePixelRatio).
+    // Redimensionar/girar o aparelho não toca no estado da luta.
+    var escalaRender = 1;
+    function ajustarCanvas() {
+      var palco = canvas.parentElement || null;
+      // largura disponível = recipiente do palco (a largura do
+      // palco em si é definida aqui, então não serve de referência)
+      var recipiente = palco && palco.parentElement ? palco.parentElement : palco;
+      var larguraDisp = (recipiente && recipiente.clientWidth) ||
+        window.innerWidth || LARGURA;
+      var alturaDisp = window.innerHeight || ALTURA;
+      if (palco && palco.getBoundingClientRect) {
+        // espaço do topo do palco até o fim da janela, reservando
+        // a fileira de botões abaixo da arena
+        var topo = Math.max(0, palco.getBoundingClientRect().top);
+        var rodape = canvas.ownerDocument &&
+          canvas.ownerDocument.querySelector(".rodape-luta");
+        var reserva = rodape ? rodape.offsetHeight + 26 : 0;
+        alturaDisp = Math.max(160, alturaDisp - topo - reserva);
+      }
+      var escala = escalaParaTela(larguraDisp, alturaDisp);
+      var larguraCss = Math.max(160, Math.floor(LARGURA * escala));
+      var alturaCss = Math.round(larguraCss * ALTURA / LARGURA);
+      var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      // teto de backing store (2880px de largura) p/ TV/4K não
+      // estourar memória; o fator continua igual nos dois eixos
+      escalaRender = Math.min((larguraCss / LARGURA) * dpr, 3);
+      canvas.width = Math.round(LARGURA * escalaRender);
+      canvas.height = Math.round(ALTURA * escalaRender);
+      if (canvas.style) {
+        canvas.style.width = larguraCss + "px";
+        canvas.style.height = alturaCss + "px";
+      }
+      // palco acompanha o canvas p/ indicadores/sobreposição
+      // (absolutos) alinharem com a arena em qualquer tela
+      if (palco && palco.classList && palco.classList.contains("palco")) {
+        palco.style.width = larguraCss + "px";
+      }
+    }
+    ajustarCanvas();
+    var aoRedimensionar = function () { ajustarCanvas(); };
+    if (window.addEventListener) {
+      window.addEventListener("resize", aoRedimensionar);
+      window.addEventListener("orientationchange", aoRedimensionar);
+      if (window.visualViewport && window.visualViewport.addEventListener) {
+        window.visualViewport.addEventListener("resize", aoRedimensionar);
+      }
+    }
 
     var lutadores = [
       new Lutador(opcoes.p1, 300, 1),
@@ -246,6 +548,35 @@
       } catch (e) { /* sem som, sem problema */ }
     }
 
+    // Uivo sintetizado: sobe, sustenta tremendo e desce (~1s).
+    function somUivo() {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        var t = audioCtx.currentTime;
+        var osc = audioCtx.createOscillator();
+        var ganho = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(392, t);
+        osc.frequency.exponentialRampToValueAtTime(784, t + 0.28);
+        osc.frequency.setValueAtTime(784, t + 0.62);
+        osc.frequency.exponentialRampToValueAtTime(494, t + 0.98);
+        // vibrato no trecho sustentado
+        var lfo = audioCtx.createOscillator();
+        var lfoGanho = audioCtx.createGain();
+        lfo.frequency.value = 11;
+        lfoGanho.gain.value = 14;
+        lfo.connect(lfoGanho).connect(osc.frequency);
+        ganho.gain.setValueAtTime(0.0001, t);
+        ganho.gain.exponentialRampToValueAtTime(0.13, t + 0.16);
+        ganho.gain.setValueAtTime(0.13, t + 0.72);
+        ganho.gain.exponentialRampToValueAtTime(0.001, t + 1.0);
+        osc.connect(ganho).connect(audioCtx.destination);
+        osc.start(t); lfo.start(t);
+        osc.stop(t + 1.02); lfo.stop(t + 1.02);
+      } catch (e) { /* sem som, sem problema */ }
+    }
+
     function explodir(x, y, cor, n, velocidade) {
       for (var i = 0; i < n; i++) {
         var ang = Math.random() * Math.PI * 2;
@@ -288,16 +619,20 @@
     }
 
     // Partículas de fúria subindo ao redor do corpo (especial).
+    // A cor segue a aura do personagem (vermelha no Luke, roxa na
+    // psicóloga).
     function furia(l, n) {
+      var cores = l.cfg.corAura
+        ? [l.cfg.corAura, "#d8b4fe"] : ["#ef4444", "#f97316"];
       for (var i = 0; i < n; i++) {
         particulas.push({
           tipo: "furia",
-          x: l.x + (Math.random() - 0.5) * (l.cfg.largura + 26),
-          y: l.y - Math.random() * l.cfg.altura * 0.8,
+          x: l.x + (Math.random() - 0.5) * (l.larguraAtual() + 26),
+          y: l.y - Math.random() * l.alturaHitbox() * 0.8,
           vx: (Math.random() - 0.5) * 0.8,
           vy: -(1 + Math.random() * 1.8),
           vida: 14 + Math.random() * 12, vidaMax: 26,
-          cor: Math.random() < 0.5 ? "#ef4444" : "#f97316",
+          cor: Math.random() < 0.5 ? cores[0] : cores[1],
           tam: 3 + Math.random() * 5,
         });
       }
@@ -308,7 +643,7 @@
       var g = l.ataque.golpe;
       efeitos.push({
         tipo: "slash",
-        x: l.x + l.direcao * (l.cfg.largura / 2 + g.alcance * l.cfg.alcance * 0.62),
+        x: l.x + l.direcao * (l.larguraAtual() / 2 + g.alcance * l.cfg.alcance * 0.62),
         y: l.y - (g.bandaBaixo + g.bandaAlto) / 2,
         direcao: l.direcao, raio: raio, cor: cor || "#fef9c3",
         vida: 11, vidaMax: 11,
@@ -327,15 +662,27 @@
       });
     }
 
+    // Espiral de hipnose + balõezinhos de pensamento no ponto de
+    // contato. É o efeito dos golpes da psicóloga (mente), sem
+    // slash nem abocanhada.
+    function dispararMente(x, y, direcao, escala) {
+      efeitos.push({
+        tipo: "mente", x: x, y: y, direcao: direcao,
+        escala: escala || 1, vida: 20, vidaMax: 20,
+        rot: Math.random() * Math.PI * 2,
+      });
+    }
+
     // Efeito visual do golpe conforme o personagem: mordida fecha
-    // (abocanhada), corte risca (slash).
+    // (abocanhada), mente hipnotiza (espiral roxa), corte risca (slash).
     function dispararEfeitoAtaque(l, raio, cor, escala) {
+      var g = l.ataque.golpe;
+      var ex = l.x + l.direcao * (l.larguraAtual() / 2 + g.alcance * l.cfg.alcance * 0.6);
+      var ey = l.y - (g.bandaBaixo + g.bandaAlto) / 2;
       if (l.cfg.efeitoGolpe === "mordida") {
-        var g = l.ataque.golpe;
-        dispararAbocanhada(
-          l.x + l.direcao * (l.cfg.largura / 2 + g.alcance * l.cfg.alcance * 0.6),
-          l.y - (g.bandaBaixo + g.bandaAlto) / 2,
-          l.direcao, escala || 1);
+        dispararAbocanhada(ex, ey, l.direcao, escala || 1);
+      } else if (l.cfg.efeitoGolpe === "mente") {
+        dispararMente(ex, ey, l.direcao, escala || 1);
       } else {
         dispararSlash(l, raio, cor);
       }
@@ -345,8 +692,8 @@
     function linhaVelocidade(l, cor) {
       efeitos.push({
         tipo: "velocidade",
-        x: l.x - l.direcao * (l.cfg.largura / 2 + 6 + Math.random() * 22),
-        y: l.y - 8 - Math.random() * (l.cfg.altura * 0.85),
+        x: l.x - l.direcao * (l.larguraAtual() / 2 + 6 + Math.random() * 22),
+        y: l.y - 8 - Math.random() * (l.alturaHitbox() * 0.85),
         direcao: l.direcao, comp: 24 + Math.random() * 34,
         cor: cor || "#e2e8f0", vida: 7, vidaMax: 7,
       });
@@ -416,6 +763,9 @@
         l.ataque = null; l.atordoado = 0; l.defendendo = 0; l.derrubado = 0;
         l.agachado = false; l.impulsoX = 0; l.flash = 0;
         l.grudado = 0; l.preso = 0; l.invulneravel = 0;
+        // fim do round encerra a transformação (volta o Luke 25cm)
+        l.uivando = 0;
+        if (l.pastor) { l.pastor = false; l.golpes = golpesDe(l.cfg); }
         l.direcao = i === 0 ? 1 : -1;
       });
       tempo = 60 * 60;
@@ -440,6 +790,7 @@
       var e = eu.iaEntrada;
       if (fase !== "luta") return entradaVazia();
       if (eu.grudado > 0) return entradaVazia();
+      if (eu.uivando > 0) return entradaVazia(); // uivando: parado
       if (eu.preso > 0) {
         // se debatendo para soltar o Luke: apertos a cada ~9-14 frames
         eu.iaEscape = (eu.iaEscape || 0) - 1;
@@ -460,19 +811,21 @@
         var adist = Math.abs(dist);
         var paraOutro = dist > 0 ? "right" : "left";
         var paraTras = dist > 0 ? "left" : "right";
-        var alcanceUtil = 78 * eu.cfg.alcance + outro.cfg.largura / 2;
+        var alcanceUtil = 78 * eu.cfg.alcance + outro.larguraAtual() / 2;
         if (outro.ataque && adist < 150 && Math.random() < 0.45) {
           e[paraTras] = true; // defende
           if (Math.random() < 0.4) e.down = true;
-        } else if (eu.especial >= 100 && adist < 320 && Math.random() < 0.7) {
+        } else if (eu.especial >= 100 && !eu.pastor && adist < 320 && Math.random() < 0.7) {
+          // especial cheio: humano ataca; Luke uiva e transforma
           eu.iaApertos.especial = true;
         } else if (adist > alcanceUtil) {
           e[paraOutro] = true;
           if (Math.random() < 0.12) e.up = true;
         } else {
           var r = Math.random();
-          if (outro.cfg.cachorro || outro.agachado) {
+          if ((outro.cfg.cachorro && !outro.pastor) || outro.agachado) {
             // contra baixinho: chute ou golpe baixo/varredura
+            // (pastor alemão é grande: soco alto acerta, cai no geral)
             if (r < 0.45) eu.iaApertos.pesado = true;
             else if (r < 0.75) { e.down = true; eu.iaApertos.leve = true; }
             else { e.down = true; eu.iaApertos.pesado = true; }
@@ -490,15 +843,98 @@
       return saida;
     }
 
+    // --- transformação do Luke (especial de uivo) ---
+    function iniciarUivo(l) {
+      l.uivando = l.cfg.formaPastor.uivoFrames;
+      l.ataque = null;
+      l.agachado = false;
+      somUivo();
+      efeitos.push({
+        tipo: "ondaSom",
+        x: l.x + l.direcao * 18, y: l.y - l.alturaVisual() - 4,
+        direcao: l.direcao, vida: 26, vidaMax: 26,
+      });
+      textos.push({ x: l.x, y: l.y - l.alturaVisual() - 34,
+                    texto: "AUUUU!", cor: "#fde047", vida: 58,
+                    tamanho: 30, contorno: true });
+    }
+
+    function transformar(l) {
+      l.uivando = 0;
+      l.pastor = true;
+      l.golpes = golpesDe(l.cfg, true);
+      // barra continua em 100 e passa a drenar: é o relógio da forma
+      tremor = Math.max(tremor, 8);
+      furia(l, 26);
+      explodirEstrelas(l.x, l.y - 64, "#facc15", 16, 5);
+      poeira(l.x, l.direcao, 14);
+      textos.push({ x: l.x, y: l.y - 152, texto: "PASTOR ALEMÃO!",
+                    cor: "#facc15", vida: 62, tamanho: 32, contorno: true });
+      som(98, 0.35, "sawtooth", 0.16);
+      som(147, 0.3, "square", 0.1);
+    }
+
+    function reverter(l, silencioso) {
+      if (!l.pastor) { l.uivando = 0; return; }
+      l.pastor = false;
+      l.uivando = 0;
+      l.golpes = golpesDe(l.cfg);
+      l.especial = 0;
+      if (!silencioso) {
+        // encolhe de volta com um espirro
+        explodirEstrelas(l.x + l.direcao * 30, l.y - 40, "#e2e8f0", 10, 3.4);
+        poeira(l.x, l.direcao, 8);
+        textos.push({ x: l.x, y: l.y - 96, texto: "atchim!",
+                      cor: "#e2e8f0", vida: 44, tamanho: 22, contorno: true });
+        som(1180, 0.09, "triangle", 0.1);
+        som(620, 0.12, "triangle", 0.08);
+      }
+    }
+
+    // Apanhar durante o uivo cancela a transformação e perde
+    // metade da barra (a barra estava cheia: cai para 50).
+    function interromperUivo(l) {
+      if (l.uivando <= 0) return;
+      l.uivando = 0;
+      l.especial = Math.floor(l.especial / 2);
+      textos.push({ x: l.x, y: l.y - l.alturaVisual() - 30,
+                    texto: "UIVO INTERROMPIDO!", cor: "#f87171",
+                    vida: 46, tamanho: 22, contorno: true });
+    }
+
     function tentarAtacar(l, tipo) {
       if (l.ocupado() && l.ataque) return;
       if (l.atordoado > 0 || l.defendendo > 0 || l.derrubado > 0) return;
+      if (l.uivando > 0) return;
       if (tipo === "especial") {
+        if (l.cfg.formaPastor) {
+          // Luke: especial cheio uiva e transforma; já pastor, o
+          // botão não faz nada (a barra está drenando como relógio)
+          if (l.pastor || l.especial < 100 || !l.noChao()) return;
+          iniciarUivo(l);
+          return;
+        }
         if (l.especial < 100) return;
         l.especial = 0;
         som(220, 0.25, "sawtooth", 0.1);
       }
       l.ataque = { tipo: tipo, golpe: l.golpes[tipo], frame: 0, acertou: false };
+    }
+
+    // Barra de especial: na forma pastor ela só drena (é o relógio
+    // da transformação), não recarrega por golpes.
+    function ganhaEspecial(l, qtd) {
+      if (!l.pastor) l.especial = Math.min(100, l.especial + qtd);
+    }
+
+    // Onde o Luke grudado fica pendurado: canela (25cm) ou cintura
+    // (pastor de 1m, corpo maior e mordida mais alta).
+    function posicaoGrude(atacante, defensor) {
+      return {
+        x: defensor.x - atacante.direcao *
+          (defensor.larguraAtual() / 2 + (atacante.pastor ? 36 : 19)),
+        y: defensor.y - (atacante.pastor ? 40 : 21),
+      };
     }
 
     function aplicarGolpe(atacante, defensor) {
@@ -511,15 +947,23 @@
       var cy = caixa.y + caixa.h / 2;
 
       // Defendendo? Segurando para trás, no chão, sem atacar.
+      // Uivando não defende: está de cabeça para cima, vulnerável.
       var entradaDef = defensor.ultimaEntrada || entradaVazia();
       var segurandoTras = atacante.direcao > 0 ? entradaDef.right : entradaDef.left;
       var defendendo = segurandoTras && defensor.noChao() && !defensor.ataque &&
-        defensor.atordoado <= 0 && defensor.derrubado <= 0;
+        defensor.atordoado <= 0 && defensor.derrubado <= 0 &&
+        defensor.uivando <= 0;
+
+      // Golpe que conecta no uivo cancela a transformação (-metade
+      // da barra) e o defensor não ganha barra por esse golpe.
+      var interrompeuUivo = defensor.uivando > 0;
+      if (interrompeuUivo) interromperUivo(defensor);
 
       // Mordida grudenta só gruda com o defensor no chão; no ar é
       // uma investida normal (dano cheio, sem grudar).
       var vaiGrudar = !!(g.gruda && !defendendo && defensor.noChao());
-      var danoBase = (vaiGrudar ? g.danoInicial : g.dano) * atacante.cfg.dano;
+      var danoBase = (vaiGrudar ? g.danoInicial : g.dano) *
+        atacante.multiplicadorDano();
       if (defendendo) {
         var chip = Math.max(1, Math.round(danoBase * 0.1));
         defensor.vida -= chip;
@@ -529,15 +973,19 @@
         explodirEstrelas(cx, cy, "#bfdbfe", 5, 3.5);
         if (atacante.cfg.efeitoGolpe === "mordida") {
           dispararAbocanhada(cx, cy, atacante.direcao, 0.7);
+        } else if (atacante.cfg.efeitoGolpe === "mente") {
+          dispararMente(cx, cy, atacante.direcao, 0.7);
         }
         textos.push({ x: cx, y: cy - 24, texto: "DEFESA", cor: "#93c5fd", vida: 34 });
         som(500, 0.08, "triangle", 0.08);
-        atacante.especial = Math.min(100, atacante.especial + 5);
-        defensor.especial = Math.min(100, defensor.especial + 4);
+        ganhaEspecial(atacante, 5);
+        ganhaEspecial(defensor, 4);
       } else {
-        // Crítico: 10% em golpe que acerta (nunca no especial;
-        // na grudenta vale só na mordida inicial, não nos ticks).
-        var critico = tipoGolpe !== "especial" && rngCritico() < 0.10;
+        // Crítico: 10% em golpe que acerta (20% na forma pastor;
+        // nunca no especial; na grudenta vale só na mordida
+        // inicial, não nos ticks).
+        var critico = tipoGolpe !== "especial" &&
+          rngCritico() < atacante.chanceCritico();
         var dano = Math.round(danoBase * (critico ? 1.5 : 1));
         defensor.vida -= dano;
         defensor.flash = 7;
@@ -549,8 +997,9 @@
           atacante.grudado = g.duracaoGrude;
           atacante.impulsoX = 0;
           atacante.vy = 0;
-          atacante.x = defensor.x - atacante.direcao * (defensor.cfg.largura / 2 + 27);
-          atacante.y = defensor.y - 30;
+          var posGrude = posicaoGrude(atacante, defensor);
+          atacante.x = posGrude.x;
+          atacante.y = posGrude.y;
           grude = { atacante: atacante, defensor: defensor,
                     tempo: g.duracaoGrude, ticks: g.ticks, decorrido: 0 };
         } else if (g.derruba && defensor.noChao()) {
@@ -573,7 +1022,11 @@
           efeitos.push({ tipo: "estrelaCritica", x: cx, y: cy,
                          vida: 22, vidaMax: 22, rot: Math.random() * Math.PI });
           explodirEstrelas(cx, cy, "#facc15", 14, 5.5);
-          textos.push({ x: cx, y: cy - 96, texto: "CRÍTICO!", cor: "#facc15",
+          // crítico da psicóloga é insight (mesma regra, outra roupagem)
+          var ehMente = atacante.cfg.efeitoGolpe === "mente";
+          textos.push({ x: cx, y: cy - 96,
+                        texto: ehMente ? "INSIGHT!" : "CRÍTICO!",
+                        cor: ehMente ? "#d8b4fe" : "#facc15",
                         vida: 46, tamanho: 30, contorno: true });
           som(1568, 0.14, "triangle", 0.14);
           som(2093, 0.2, "sine", 0.12);
@@ -585,8 +1038,8 @@
         } else {
           som(88, 0.18, "square", 0.17);
         }
-        atacante.especial = Math.min(100, atacante.especial + 12);
-        defensor.especial = Math.min(100, defensor.especial + 8);
+        ganhaEspecial(atacante, 12);
+        if (!interrompeuUivo) ganhaEspecial(defensor, 8);
       }
       hitstop = g.dano >= 11 ? 7 : 4;
       if (tipoGolpe === "especial") tremor = Math.max(tremor, 12);
@@ -615,7 +1068,7 @@
       som(70, 0.5, "sawtooth", 0.18);
       // corpo caído fica dentro da arena
       var perdedor = lutadores[1 - vencedorIdx];
-      var metade = perdedor.cfg.altura * 0.45;
+      var metade = perdedor.alturaHitbox() * 0.45;
       perdedor.x = Math.max(BORDA + metade, Math.min(LARGURA - BORDA - metade, perdedor.x));
       perdedor.derrubado = 9999;
       if (grude) {
@@ -623,6 +1076,11 @@
         grude.defensor.preso = 0;
         grude = null;
       }
+      // fim do round/KO encerra a transformação dos dois lados
+      lutadores.forEach(function (l) {
+        if (l.pastor) reverter(l, true);
+        l.uivando = 0;
+      });
     }
 
     function atualizarLutador(l, outro, entrada) {
@@ -635,6 +1093,25 @@
       if (l.defendendo > 0) l.defendendo--;
       if (l.invulneravel > 0) l.invulneravel--;
       if (l.derrubado > 0 && l.derrubado < 9000) l.derrubado--;
+
+      // Uivo de transformação: parado e vulnerável por ~1s; se
+      // completar sem apanhar, vira pastor alemão.
+      if (l.uivando > 0) {
+        l.uivando--;
+        l.agachado = false;
+        l.impulsoX = 0;
+        if (l.uivando % 12 === 0) {
+          efeitos.push({
+            tipo: "ondaSom",
+            x: l.x + l.direcao * 18, y: l.y - l.alturaVisual() - 4,
+            direcao: l.direcao, vida: 26, vidaMax: 26,
+          });
+        }
+        if (l.uivando <= 0) transformar(l);
+        l.ultimaEntrada = entrada;
+        l.entradaAnterior = Object.assign({}, entrada);
+        return;
+      }
 
       // Mordida grudenta: atacante preso no defensor; defensor se
       // debate apertando botões de golpe para encurtar o grude.
@@ -649,9 +1126,9 @@
           }
         }
         if (l.grudado > 0 && grude && grude.atacante === l) {
-          var def = grude.defensor;
-          l.x = def.x - l.direcao * (def.cfg.largura / 2 + 27);
-          l.y = def.y - 30;
+          var posG = posicaoGrude(l, grude.defensor);
+          l.x = posG.x;
+          l.y = posG.y;
           l.vy = 0;
           l.impulsoX = 0;
         }
@@ -674,11 +1151,11 @@
 
         if (!l.ataque) {
           if (entrada.up && l.noChao() && !l.agachado) {
-            l.vy = -l.cfg.pulo;
+            l.vy = -l.puloAtual();
             som(300, 0.07, "triangle", 0.04);
           }
           if (!l.agachado || !l.noChao()) {
-            var vel = l.cfg.velocidade * (l.noChao() ? 1 : 0.82);
+            var vel = l.velocidadeAtual() * (l.noChao() ? 1 : 0.82);
             if (entrada.left) l.x -= vel;
             if (entrada.right) l.x += vel;
           }
@@ -738,7 +1215,7 @@
       }
 
       // limites da arena
-      var metade = l.cfg.largura / 2;
+      var metade = l.larguraAtual() / 2;
       l.x = Math.max(BORDA + metade, Math.min(LARGURA - BORDA - metade, l.x));
 
       // rastro fantasma da sprite nos avanços (leve/especial/pesado)
@@ -764,6 +1241,7 @@
               vida: vidaR, vidaMax: vidaR,
               alfa: tipoR === "especial" ? 0.34 : 0.33,
               furia: tipoR === "especial",
+              filtroFuria: l.cfg.filtroAura,
             });
             if (rastros.length > 90) rastros.shift();
           }
@@ -790,18 +1268,18 @@
       var atacante = grude.atacante;
       var defensor = grude.defensor;
       var g = atacante.golpes.pesado;
-      var dano = Math.round(g.danoTick * atacante.cfg.dano);
+      var dano = Math.round(g.danoTick * atacante.multiplicadorDano());
       defensor.vida -= dano;
       defensor.flash = 6;
-      var cx = defensor.x - atacante.direcao * (defensor.cfg.largura / 2);
-      var cy = defensor.y - 42;
-      dispararAbocanhada(cx, cy, atacante.direcao, 0.8);
+      var cx = defensor.x - atacante.direcao * (defensor.larguraAtual() / 2);
+      var cy = defensor.y - (atacante.pastor ? 62 : 30);
+      dispararAbocanhada(cx, cy, atacante.direcao, atacante.pastor ? 1.25 : 0.8);
       explodirEstrelas(cx, cy, "#ffffff", 7, 3.6);
       textos.push({ x: cx, y: cy - 34, texto: "-" + dano, cor: "#f87171", vida: 36 });
       som(820, 0.07, "square", 0.1);
       tremor = Math.max(tremor, 4);
-      atacante.especial = Math.min(100, atacante.especial + 4);
-      defensor.especial = Math.min(100, defensor.especial + 5);
+      ganhaEspecial(atacante, 4);
+      ganhaEspecial(defensor, 5);
       if (defensor.vida <= 0) {
         defensor.vida = 0;
         var vencedor = atacante === lutadores[0] ? 0 : 1;
@@ -881,6 +1359,14 @@
         return;
       }
 
+      // Forma pastor: a barra drena de 100 a 0 em 10s (600 frames)
+      // e é o relógio da transformação; ao zerar, volta o Luke.
+      lutadores.forEach(function (l) {
+        if (!l.pastor) return;
+        l.especial -= 100 / l.cfg.formaPastor.duracaoFrames;
+        if (l.especial <= 0) reverter(l);
+      });
+
       var entradas = [entradaDe(0), entradaDe(1)];
       atualizarLutador(lutadores[0], lutadores[1], entradas[0]);
       atualizarLutador(lutadores[1], lutadores[0], entradas[1]);
@@ -888,14 +1374,14 @@
 
       // corpos não se atravessam
       var a = lutadores[0], b = lutadores[1];
-      var distMin = (a.cfg.largura + b.cfg.largura) / 2;
+      var distMin = (a.larguraAtual() + b.larguraAtual()) / 2;
       if (Math.abs(a.x - b.x) < distMin && Math.abs(a.y - b.y) < 90) {
         var empurra = (distMin - Math.abs(a.x - b.x)) / 2;
         var sinal = a.x <= b.x ? -1 : 1;
         a.x += sinal * empurra;
         b.x -= sinal * empurra;
         [a, b].forEach(function (l) {
-          var m = l.cfg.largura / 2;
+          var m = l.larguraAtual() / 2;
           l.x = Math.max(BORDA + m, Math.min(LARGURA - BORDA - m, l.x));
         });
       }
@@ -917,13 +1403,42 @@
     // --------------------------------------------------------
     // Escolhe o quadro da sprite conforme o estado do lutador.
     // Devolve {img, def} ou null (sem sprite / ainda carregando).
-    function quadroSprite(l) {
+    // Def de sprite da forma atual: na forma pastor usa a arte de
+    // sprites/pastor/; o provisório (Luke escalado p/ 128, sombra
+    // dobrada, filtro escuro/avermelhado) só entra se a arte do
+    // pastor faltar/falhar.
+    var defPastorProvisoria = null;
+    function defSpriteDe(l) {
       if (!l.cfg.sprite) return null;
       var def = SPRITES[l.cfg.sprite];
+      if (!l.pastor || !SPRITES.pastor) return def;
+      if (SPRITES.pastor.imagens && SPRITES.pastor.imagens.idle) {
+        return SPRITES.pastor;
+      }
+      if (!defPastorProvisoria) {
+        var sombra = {};
+        Object.keys(def.sombra || {}).forEach(function (anim) {
+          var medida = def.sombra[anim];
+          sombra[anim] = Array.isArray(medida[0])
+            ? medida.map(function (v) { return [v[0] * 2, v[1] * 2]; })
+            : [medida[0] * 2, medida[1] * 2];
+        });
+        defPastorProvisoria = Object.assign({}, def, {
+          alturaDesenho: SPRITES.pastor.alturaDesenho,
+          sombra: sombra,
+          provisoriaPastor: true,
+        });
+      }
+      return defPastorProvisoria;
+    }
+
+    function quadroSprite(l) {
+      if (!l.cfg.sprite) return null;
+      var def = defSpriteDe(l);
       if (!def) return null;
       var agora = performance.now();
       var anim = "idle";
-      var indice = Math.floor(agora / 160) % def.imagens.idle.length;
+      var indice = Math.floor(agora / (def.msIdle || 160)) % def.imagens.idle.length;
 
       if (l.derrubado > 9000) {
         anim = "ko"; // nocauteado: alterna devagar (olhos X / língua)
@@ -938,15 +1453,57 @@
         else { anim = "levantando"; indice = 1; }
       } else if ((fase === "ko" || fase === "fim") && l.vida > 0) {
         anim = "vitoria";
-        indice = Math.floor(agora / 150) % def.imagens.vitoria.length;
+        if (def.vitoriaSequencia) {
+          // sequência 1->4 (senta, anota, fecha, ergue o pêndulo) e
+          // depois alterna os dois últimos; faseFrame conta desde o KO
+          var totalV = def.imagens.vitoria.length;
+          var passo = Math.floor(faseFrame / 26);
+          indice = passo < totalV ? passo
+            : totalV - 2 + (Math.floor((faseFrame - totalV * 26) / 48) % 2);
+        } else {
+          indice = Math.floor(agora / 150) % def.imagens.vitoria.length;
+        }
+      } else if (l.uivando > 0 && def.imagens.uivo) {
+        // uivo de transformação: 4 quadros em sequência nos 60
+        // frames (senta, levanta a cabeça, uiva, uiva com ondinhas)
+        anim = "uivo";
+        var totalUivo = (l.cfg.formaPastor && l.cfg.formaPastor.uivoFrames) || 60;
+        var decorridoUivo = totalUivo - l.uivando;
+        indice = Math.min(def.imagens.uivo.length - 1,
+          Math.floor(decorridoUivo / (totalUivo / def.imagens.uivo.length)));
       } else if (l.grudado > 0) {
         anim = "pesado"; indice = 2; // mordendo, sacudindo a cabeça
+      } else if (l.preso > 0 && def.imagens.grudada) {
+        // arte específica do grude (psicóloga com o Luke na canela):
+        // loop dela se debatendo; o Luke não é desenhado separado
+        anim = "grudada";
+        indice = Math.floor(agora / 140) % def.imagens.grudada.length;
       } else if (l.preso > 0 || l.atordoado > 0) {
         anim = "apanhando";
         indice = Math.floor(agora / 130) % def.imagens.apanhando.length;
       } else if (l.ataque) {
         var g = l.ataque.golpe;
-        if (l.ataque.tipo === "especial") {
+        if (def.mapaAtaque) {
+          // animação por tipo de golpe (psicóloga: baixo/varredura =
+          // regressão, especial = ciclo do pesado). Quadros por fase:
+          // preparo, arranque, impacto (frames ativos), volta.
+          anim = def.mapaAtaque[l.ataque.tipo] || "leve";
+          var totalQuadros = def.imagens[anim].length;
+          var fA = l.ataque.frame;
+          if (l.ataque.tipo === "especial") {
+            indice = Math.floor(fA / 4) % totalQuadros;
+          } else if (totalQuadros >= 5) {
+            indice = fA < g.inicio * 0.55 ? 0
+              : fA < g.inicio ? 1
+              : fA < g.inicio + g.ativo ? 2
+              : fA < g.inicio + g.ativo + g.fim * 0.5 ? 3 : 4;
+          } else {
+            indice = fA < g.inicio * 0.55 ? 0
+              : fA < g.inicio ? 1
+              : fA < g.inicio + g.ativo ? 2 : 3;
+          }
+          indice = Math.min(totalQuadros - 1, indice);
+        } else if (l.ataque.tipo === "especial") {
           anim = "pesado"; // fúria canina: mordidas em ciclo rápido
           indice = Math.floor(l.ataque.frame / 4) % def.imagens.pesado.length;
         } else if (l.ataque.tipo === "leve" || l.ataque.tipo === "baixo") {
@@ -968,18 +1525,42 @@
             : fP < g.inicio + g.ativo + g.fim * 0.5 ? 3 : 4;
           indice = Math.min(def.imagens.pesado.length - 1, indice);
         }
-      } else if (l.defendendo > 0 || (l.agachado && l.noChao())) {
+      } else if (l.defendendo > 0) {
+        // blockstun: defesa em pé ou encolhida, conforme o agachamento
+        anim = "defesa";
+        indice = Math.min(l.agachado ? 1 : 0, def.imagens.defesa.length - 1);
+      } else if (l.agachado && l.noChao() && def.imagens.agachado) {
+        anim = "agachado"; indice = 0;
+      } else if (l.agachado && l.noChao()) {
         anim = "defesa"; indice = 0;
       } else if (!l.noChao()) {
-        anim = "pular"; indice = 0;
+        // pulo por fase: subindo = pernas dobradas, caindo = esticadas
+        // (quem só tem 1 quadro de pulo, como o Luke, fica nele)
+        anim = "pular";
+        var totalPulo = def.imagens.pular.length;
+        indice = l.vy > 3 ? totalPulo - 1 : Math.min(1, totalPulo - 1);
       } else if (l.ultimaEntrada && (l.ultimaEntrada.left || l.ultimaEntrada.right) &&
                  fase === "luta") {
-        anim = "andar"; // trote de verdade (~11fps; o balanço já vem nos quadros)
-        indice = Math.floor(agora / 90) % def.imagens.andar.length;
+        anim = "andar"; // ciclo de andar/trote no ritmo do personagem
+        indice = Math.floor(agora / (def.msAndar || 90)) % def.imagens.andar.length;
       }
       var img = def.imagens[anim][indice];
       if (!img || !img.complete || img.naturalWidth === 0) return null;
-      return { img: img, def: def };
+      // na arte da grudada o cachorro fica à esquerda dela; espelha
+      // ao contrário da direção dela p/ ele ficar do lado do Luke
+      return { img: img, def: def, anim: anim, indice: indice,
+               espelhar: anim === "grudada" };
+    }
+
+    // Defensor com arte específica de grude dispensa desenhar o Luke
+    // por cima (ele já está na sprite dela).
+    function grudeComArtePropria() {
+      if (!grude) return false;
+      // arte da grudada traz o Luke pequeno na canela; se quem
+      // grudou é o pastor, desenha o pastor por cima normalmente
+      if (grude.atacante.pastor) return false;
+      var sprite = grude.defensor.cfg.sprite;
+      return !!(sprite && SPRITES[sprite] && SPRITES[sprite].imagens.grudada);
     }
 
     // op: {x, y, direcao, escalaX, escalaY, alfa, filtro}
@@ -1001,54 +1582,121 @@
       ctx.restore();
     }
 
-    // Aura avermelhada pulsante do especial (atrás do lutador).
+    // Aura pulsante do especial (atrás do lutador). Vermelha por
+    // padrão (Luke); a psicóloga usa roxa via corAura/filtroAura.
     function desenharAura(l, quadro) {
       var pulso = 0.5 + 0.5 * Math.sin(performance.now() / 70);
+      var corAura = l.cfg.corAura || "#ef4444";
+      var filtroAura = l.cfg.filtroAura ||
+        "brightness(1.5) saturate(2.2) hue-rotate(-18deg)";
+      // forma pastor com arte própria já impõe presença: aura mais
+      // suave que no provisório (Luke escalado avermelhado)
+      var suave = l.pastor && quadro && !quadro.def.provisoriaPastor;
       ctx.save();
-      ctx.shadowColor = "rgba(239,68,68,0.95)";
-      ctx.shadowBlur = 26 + 16 * pulso;
+      ctx.shadowColor = corAura;
+      ctx.shadowBlur = (suave ? 14 : 26) + (suave ? 8 : 16) * pulso;
       if (quadro) {
         var pose = poseAtaque(l);
         desenharSprite(l, quadro, {
           x: l.x + pose.dx * l.direcao,
           escalaX: pose.escalaX * (1.05 + 0.03 * pulso),
           escalaY: pose.escalaY * (1.05 + 0.03 * pulso),
-          alfa: 0.5,
-          filtro: "brightness(1.5) saturate(2.2) hue-rotate(-18deg)",
+          alfa: suave ? 0.26 : 0.5,
+          filtro: filtroAura,
         });
         desenharSprite(l, quadro, {
           x: l.x + pose.dx * l.direcao,
           escalaX: pose.escalaX * 1.12,
           escalaY: pose.escalaY * 1.12,
-          alfa: 0.22,
-          filtro: "brightness(1.4) saturate(2.4) hue-rotate(-18deg)",
+          alfa: suave ? 0.11 : 0.22,
+          filtro: filtroAura,
         });
       } else {
         ctx.globalAlpha = 0.35 + 0.15 * pulso;
-        ctx.fillStyle = "#ef4444";
+        ctx.fillStyle = corAura;
         ctx.beginPath();
-        ctx.ellipse(l.x, l.y - l.cfg.altura / 2,
-          l.cfg.largura * 0.85, l.cfg.altura * 0.58, 0, 0, Math.PI * 2);
+        ctx.ellipse(l.x, l.y - l.alturaHitbox() / 2,
+          l.larguraAtual() * 0.85, l.alturaHitbox() * 0.58, 0, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.restore();
+    }
+
+    // Sombra de contato: elipse macia colada na base dos pés (topo
+    // tocando a linha do chão), largura/deslocamento da pose atual
+    // (tabela `sombra` da sprite; bloco usa a largura do corpo, que
+    // já alarga quando derrubado). No pulo ela fica no chão,
+    // encolhe e clareia com a altura. Luke grudado não ganha sombra
+    // própria: ele está pendurado na canela do defensor, cuja
+    // sombra alarga p/ cobrir os dois (na arte grudada dela, a
+    // largura da pose já inclui o cachorro).
+    function sombraInfo(l, quadro, pose) {
+      if (l.grudado > 0) return null;
+      var largura, desloc = 0;
+      // def do quadro (pastor provisório já traz sombra dobrada)
+      var def = quadro ? quadro.def : defSpriteDe(l);
+      if (def && def.sombra) {
+        var anim = quadro ? quadro.anim : "idle";
+        var medida = def.sombra[anim] || def.sombra.idle;
+        if (Array.isArray(medida[0])) {
+          medida = medida[Math.min(quadro ? quadro.indice : 0,
+                                    medida.length - 1)];
+        }
+        largura = medida[0]; desloc = medida[1] || 0;
+      } else {
+        largura = l.caixaCorpo().w + 12;
+      }
+      var direcaoDesenho = quadro && quadro.espelhar ? -l.direcao : l.direcao;
+      var centro = l.x + (desloc + (pose ? pose.dx : 0)) * direcaoDesenho;
+      if (l.preso > 0 && !(quadro && quadro.anim === "grudada")) {
+        var pastorGrudado = !!(grude && grude.atacante.pastor);
+        largura += pastorGrudado ? 48 : 26;
+        centro += l.direcao * (pastorGrudado ? 18 : 10);
+      }
+      var altura = Math.max(0, CHAO - l.y);
+      var fator = Math.max(0.45, 1 - altura / 300);
+      var rx = largura / 2 * fator * (pose ? pose.escalaX : 1);
+      var ry = Math.max(4, Math.min(11, rx * 0.16)) * (0.55 + 0.45 * fator);
+      return {
+        x: centro, y: CHAO + ry - 1.5, rx: rx, ry: ry,
+        alfa: 0.40 * (0.45 + 0.55 * fator),
+      };
+    }
+
+    function desenharSombra(l, quadro, pose) {
+      var s = sombraInfo(l, quadro, pose);
+      if (!s) return;
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.scale(s.rx, s.ry);
+      // gradiente radial na elipse unitária: núcleo escuro sob os
+      // pés desvanecendo até sumir na borda (sem disco duro)
+      var grad = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      grad.addColorStop(0, "rgba(0,0,0," + s.alfa.toFixed(3) + ")");
+      grad.addColorStop(0.55, "rgba(0,0,0," + (s.alfa * 0.82).toFixed(3) + ")");
+      grad.addColorStop(0.82, "rgba(0,0,0," + (s.alfa * 0.38).toFixed(3) + ")");
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 
     function desenharLutador(l) {
       var cfg = l.cfg;
       var caixa = l.caixaCorpo();
+      var quadro = quadroSprite(l);
+      desenharSombra(l, quadro, poseAtaque(l));
       ctx.save();
-      // sombra
-      ctx.fillStyle = "rgba(0,0,0,0.35)";
-      ctx.beginPath();
-      ctx.ellipse(l.x, CHAO + 10, cfg.largura * 0.62, 9, 0, 0, Math.PI * 2);
-      ctx.fill();
 
       var cor = l.flash > 0 ? "#ffffff" : cfg.cor;
       var corEscura = l.flash > 0 ? "#e5e7eb" : cfg.corEscura;
 
-      var quadro = quadroSprite(l);
-      if (l.ataque && l.ataque.tipo === "especial") desenharAura(l, quadro);
+      // aura do especial e da forma pastor (o tempo todo transformado)
+      if (l.pastor || (l.ataque && l.ataque.tipo === "especial")) {
+        desenharAura(l, quadro);
+      }
       if (quadro) {
         var pose = poseAtaque(l);
         var sacX = 0, sacY = 0, sacRot = 0;
@@ -1061,9 +1709,18 @@
         desenharSprite(l, quadro, {
           x: l.x + pose.dx * l.direcao + sacX,
           y: l.y + sacY,
+          direcao: quadro.espelhar ? -l.direcao : l.direcao,
           escalaX: pose.escalaX,
-          escalaY: pose.escalaY,
-          rotacao: sacRot,
+          // uivando sem arte própria: corpo esticado inclinando p/
+          // trás; com a folha do uivo a arte já mostra a pose
+          escalaY: pose.escalaY *
+            (l.uivando > 0 && quadro.anim !== "uivo" ? 1.07 : 1),
+          rotacao: sacRot +
+            (l.uivando > 0 && quadro.anim !== "uivo" ? -0.17 * l.direcao : 0),
+          // provisório do pastor: Luke maior, escuro e avermelhado
+          filtro: l.pastor && quadro.def.provisoriaPastor && l.flash <= 0
+            ? "brightness(0.68) saturate(1.6) contrast(1.18) hue-rotate(-14deg)"
+            : undefined,
         });
       } else if (l.derrubado > 0) {
         // caído de lado
@@ -1169,9 +1826,11 @@
       ctx.font = "bold 15px system-ui, sans-serif";
       ctx.textAlign = "center";
       var nomeY = quadro
-        ? l.y - (l.derrubado > 0 ? 58 : quadro.def.alturaDesenho + 14)
+        ? l.y - (l.derrubado > 0
+            ? Math.max(58, quadro.def.alturaDesenho * 0.62)
+            : quadro.def.alturaDesenho + 14)
         : caixa.y - 12;
-      ctx.fillText(cfg.nome, l.x, nomeY);
+      ctx.fillText(l.nomeExibido(), l.x, nomeY);
       ctx.restore();
 
       if (mostrarHitboxes) {
@@ -1208,7 +1867,7 @@
           escalaX: r.escalaX, escalaY: r.escalaY,
           alfa: r.alfa * (r.vida / r.vidaMax),
           filtro: r.furia
-            ? "brightness(1.6) saturate(2.4) hue-rotate(-18deg)"
+            ? (r.filtroFuria || "brightness(1.6) saturate(2.4) hue-rotate(-18deg)")
             : "brightness(1.35) saturate(1.3)",
         });
       });
@@ -1301,6 +1960,45 @@
           ctx.fillStyle = "#facc15";
           ctx.fillText("NHAC!", 0, 0);
           ctx.restore();
+        } else if (e.tipo === "mente") {
+          // espiral de hipnose roxa girando + balõezinhos de pensamento
+          var popM = 0.55 + 0.6 * Math.min(1, p / 0.3);
+          var alfaM = p > 0.62 ? Math.max(0, 1 - (p - 0.62) / 0.38) : 1;
+          ctx.translate(e.x, e.y);
+          ctx.scale(e.escala * popM, e.escala * popM);
+          ctx.globalAlpha = alfaM;
+          ctx.lineCap = "round";
+          ctx.shadowColor = "#a855f7";
+          ctx.shadowBlur = 14;
+          // espiral arquimediana (2,5 voltas), girando com o tempo
+          ctx.beginPath();
+          for (var iM = 0; iM <= 60; iM++) {
+            var tM = iM / 60;
+            var angM = e.rot + p * 5.2 + tM * Math.PI * 5;
+            var raioM = 4 + tM * 34;
+            var pxM = Math.cos(angM) * raioM;
+            var pyM = Math.sin(angM) * raioM * 0.92;
+            if (iM === 0) ctx.moveTo(pxM, pyM); else ctx.lineTo(pxM, pyM);
+          }
+          ctx.strokeStyle = "#c084fc";
+          ctx.lineWidth = 5;
+          ctx.stroke();
+          ctx.strokeStyle = "#f3e8ff";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+          // balõezinhos de pensamento subindo na diagonal
+          ctx.fillStyle = "rgba(243,232,255,0.95)";
+          ctx.strokeStyle = "#7e22ce";
+          ctx.lineWidth = 1.6;
+          [[26, -30, 5], [38, -46, 7.5], [54, -66, 11]].forEach(function (b) {
+            var sobe = p * 10;
+            ctx.beginPath();
+            ctx.arc(e.direcao * b[0], b[1] - sobe, b[2] * (0.7 + 0.3 * Math.min(1, p / 0.35)),
+                    0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          });
         } else if (e.tipo === "estrelaCritica") {
           var popC = 0.5 + 0.75 * Math.min(1, p / 0.32);
           ctx.translate(e.x, e.y);
@@ -1323,6 +2021,20 @@
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
+        } else if (e.tipo === "ondaSom") {
+          // ondinhas do uivo expandindo a partir da cabeça
+          ctx.translate(e.x, e.y);
+          ctx.scale(e.direcao, 1);
+          ctx.lineCap = "round";
+          for (var iO = 0; iO < 3; iO++) {
+            var raioO = 12 + p * 52 + iO * 13;
+            ctx.globalAlpha = Math.max(0, (1 - p) * (0.75 - iO * 0.18));
+            ctx.strokeStyle = "#fde68a";
+            ctx.lineWidth = 3.5 - iO * 0.7;
+            ctx.beginPath();
+            ctx.arc(0, 0, raioO, -0.85, 0.55);
+            ctx.stroke();
+          }
         } else if (e.tipo === "velocidade") {
           ctx.globalAlpha = (e.vida / e.vidaMax) * 0.55;
           ctx.strokeStyle = e.cor;
@@ -1387,6 +2099,8 @@
     }
 
     function desenhar() {
+      // unidades lógicas -> pixels físicos, mesmo fator X/Y
+      ctx.setTransform(escalaRender, 0, 0, escalaRender, 0, 0);
       ctx.save();
       if (tremor > 0.4) {
         ctx.translate((Math.random() - 0.5) * tremor, (Math.random() - 0.5) * tremor);
@@ -1399,14 +2113,34 @@
       grad.addColorStop(1, "#451a03");
       ctx.fillStyle = grad;
       ctx.fillRect(-16, -16, LARGURA + 32, ALTURA + 32);
-      // chão
+      // lua cheia enquanto o Luke uiva / está pastor alemão
+      if (lutadores.some(function (l) { return l.uivando > 0 || l.pastor; })) {
+        ctx.save();
+        ctx.shadowColor = "#fde68a";
+        ctx.shadowBlur = 46;
+        ctx.fillStyle = "#fef3c7";
+        ctx.beginPath();
+        ctx.arc(LARGURA / 2, 118, 44, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "rgba(217,180,90,0.5)";
+        [[-14, -8, 9], [12, 10, 7], [16, -16, 5], [-4, 18, 6]].forEach(function (c) {
+          ctx.beginPath();
+          ctx.arc(LARGURA / 2 + c[0], 118 + c[1], c[2], 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.restore();
+      }
+      // chão: a linha do piso é o próprio CHAO, onde ficam os pés
+      // (base da sprite e do bloco); em CHAO+2 os pés pareciam
+      // flutuar acima da linha
       ctx.fillStyle = "rgba(255,255,255,0.08)";
-      ctx.fillRect(0, CHAO + 2, LARGURA, 3);
+      ctx.fillRect(0, CHAO, LARGURA, 3);
       ctx.strokeStyle = "rgba(255,255,255,0.25)";
       ctx.setLineDash([8, 8]);
       ctx.beginPath();
-      ctx.moveTo(BORDA, CHAO + 2); ctx.lineTo(BORDA, CHAO - 130);
-      ctx.moveTo(LARGURA - BORDA, CHAO + 2); ctx.lineTo(LARGURA - BORDA, CHAO - 130);
+      ctx.moveTo(BORDA, CHAO); ctx.lineTo(BORDA, CHAO - 130);
+      ctx.moveTo(LARGURA - BORDA, CHAO); ctx.lineTo(LARGURA - BORDA, CHAO - 130);
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -1414,7 +2148,9 @@
       desenharRastros();
       if (grude) {
         desenharLutador(grude.defensor);
-        desenharLutador(grude.atacante); // Luke grudado por cima
+        // Luke grudado por cima — salvo quando a defensora tem arte
+        // própria do grude (psicóloga), que já traz o Luke na canela
+        if (!grudeComArtePropria()) desenharLutador(grude.atacante);
       } else {
         desenharLutador(lutadores[0]);
         desenharLutador(lutadores[1]);
@@ -1456,9 +2192,9 @@
       ctx.font = "bold 20px system-ui, sans-serif";
       ctx.fillStyle = "#ffffff";
       ctx.textAlign = "left";
-      ctx.fillText(l0.cfg.nome.toUpperCase(), 28, 34);
+      ctx.fillText(l0.nomeExibido().toUpperCase(), 28, 34);
       ctx.textAlign = "right";
-      ctx.fillText(l1.cfg.nome.toUpperCase(), LARGURA - 28, 34);
+      ctx.fillText(l1.nomeExibido().toUpperCase(), LARGURA - 28, 34);
       barra(28, 44, 380, l0.vida / l0.vidaMax, "#7f1d1d", l0.vida / l0.vidaMax > 0.3 ? "#facc15" : "#ef4444", false);
       barra(LARGURA - 408, 44, 380, l1.vida / l1.vidaMax, "#7f1d1d", l1.vida / l1.vidaMax > 0.3 ? "#facc15" : "#ef4444", true);
       // rounds vencidos
@@ -1475,15 +2211,21 @@
       ctx.font = "bold 40px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(String(Math.ceil(tempo / 60)), LARGURA / 2, 66);
-      // barras de especial
-      barra(28, ALTURA - 34, 300, l0.especial / 100, "#1e3a8a", l0.especial >= 100 ? "#38bdf8" : "#2563eb", false);
-      barra(LARGURA - 328, ALTURA - 34, 300, l1.especial / 100, "#1e3a8a", l1.especial >= 100 ? "#38bdf8" : "#2563eb", true);
+      // barras de especial (pastor: laranja drenando = tempo da forma)
+      barra(28, ALTURA - 34, 300, l0.especial / 100, "#1e3a8a",
+        l0.pastor ? "#f97316" : l0.especial >= 100 ? "#38bdf8" : "#2563eb", false);
+      barra(LARGURA - 328, ALTURA - 34, 300, l1.especial / 100, "#1e3a8a",
+        l1.pastor ? "#f97316" : l1.especial >= 100 ? "#38bdf8" : "#2563eb", true);
       ctx.font = "bold 13px system-ui, sans-serif";
       ctx.fillStyle = "#bfdbfe";
       ctx.textAlign = "left";
-      ctx.fillText(l0.especial >= 100 ? "ESPECIAL PRONTO!" : "ESPECIAL", 32, ALTURA - 42);
+      ctx.fillText(l0.pastor ? "🐺 PASTOR ALEMÃO!" :
+        l0.uivando > 0 ? "AUUUU!" :
+        l0.especial >= 100 ? "ESPECIAL PRONTO!" : "ESPECIAL", 32, ALTURA - 42);
       ctx.textAlign = "right";
-      ctx.fillText(l1.especial >= 100 ? "ESPECIAL PRONTO!" : "ESPECIAL", LARGURA - 32, ALTURA - 42);
+      ctx.fillText(l1.pastor ? "🐺 PASTOR ALEMÃO!" :
+        l1.uivando > 0 ? "AUUUU!" :
+        l1.especial >= 100 ? "ESPECIAL PRONTO!" : "ESPECIAL", LARGURA - 32, ALTURA - 42);
 
       if (anuncio) {
         ctx.save();
@@ -1541,7 +2283,16 @@
     requestAnimationFrame(laco);
 
     return {
-      parar: function () { rodando = false; },
+      parar: function () {
+        rodando = false;
+        if (window.removeEventListener) {
+          window.removeEventListener("resize", aoRedimensionar);
+          window.removeEventListener("orientationchange", aoRedimensionar);
+          if (window.visualViewport && window.visualViewport.removeEventListener) {
+            window.visualViewport.removeEventListener("resize", aoRedimensionar);
+          }
+        }
+      },
       alternarPausa: function () { pausado = !pausado; return pausado; },
       alternarHitboxes: function () { mostrarHitboxes = !mostrarHitboxes; return mostrarHitboxes; },
       definirCpu: function (i, valor) { cpu[i] = !!valor; },
@@ -1555,7 +2306,7 @@
         return {
           fase: fase, round: round, vencedor: vencedorPartida,
           lutadores: lutadores.map(function (l) {
-            return { chave: l.chave, nome: l.cfg.nome, vida: l.vida, vidaMax: l.vidaMax, x: Math.round(l.x), vitorias: l.vitorias, especial: Math.round(l.especial) };
+            return { chave: l.chave, nome: l.cfg.nome, vida: l.vida, vidaMax: l.vidaMax, x: Math.round(l.x), vitorias: l.vitorias, especial: Math.round(l.especial), pastor: l.pastor, uivando: l.uivando > 0 };
           }),
         };
       },
@@ -1563,6 +2314,11 @@
       _lutadores: lutadores,
       _definirRngCritico: function (fn) { rngCritico = fn || Math.random; },
       _grude: function () { return grude; },
+      _quadroSprite: quadroSprite,
+      _grudeComArtePropria: grudeComArtePropria,
+      _sombraInfo: sombraInfo,
+      _ajustarCanvas: ajustarCanvas,
+      _escalaRender: function () { return escalaRender; },
       _definirFase: function (novaFase) {
         fase = novaFase; faseFrame = 0;
         if (novaFase === "luta") anuncio = "";
@@ -1574,6 +2330,14 @@
     PERSONAGENS: PERSONAGENS,
     SPRITES: SPRITES,
     ORDEM: ORDEM,
+    alturaVisualDe: alturaVisualDe,
+    golpesDe: golpesDe,
+    escalaParaTela: escalaParaTela,
+    LARGURA: LARGURA,
+    ALTURA: ALTURA,
+    ALTURA_REAL_REFERENCIA_M: ALTURA_REAL_REFERENCIA_M,
+    ALTURA_VISUAL_REFERENCIA_PX: ALTURA_VISUAL_REFERENCIA_PX,
+    EXPOENTE_ALTURA: EXPOENTE_ALTURA,
     criarPartida: criarPartida,
     entradaVazia: entradaVazia,
   };

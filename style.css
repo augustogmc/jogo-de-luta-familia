@@ -5,7 +5,12 @@ html, body {
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   min-height: 100%;
 }
-main { max-width: 1020px; margin: 0 auto; padding: 18px 14px 40px; }
+main { max-width: 1680px; margin: 0 auto; padding: 18px 14px 40px; }
+/* Na luta, o título sai de cena: a arena usa a altura da janela
+   (celular deitado/TV) sem rolar nem cortar o HUD */
+main:has(#tela-luta:not(.oculto)) { padding-top: 10px; padding-bottom: 12px; }
+main:has(#tela-luta:not(.oculto)) h1,
+main:has(#tela-luta:not(.oculto)) .subtitulo { display: none; }
 h1 { font-size: clamp(26px, 5vw, 42px); margin: 6px 0 4px; text-align: center; letter-spacing: .5px; }
 .subtitulo { text-align: center; color: #94a3b8; margin: 0 0 22px; }
 .oculto { display: none !important; }
@@ -39,7 +44,7 @@ kbd {
 .selecao-titulo { text-align: center; font-size: 24px; margin: 10px 0 16px; }
 .cards {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
-  gap: 14px; margin-bottom: 18px;
+  gap: 14px; margin: 0 auto 18px; max-width: 1100px;
 }
 .card {
   background: #16213a; border: 3px solid #2b3b57; border-radius: 16px;
@@ -104,16 +109,18 @@ select {
 }
 .fonte-linha { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; margin: 6px 0 16px; color: #cbd5e1; }
 
-/* Luta */
-.palco { position: relative; max-width: 980px; margin: 0 auto; }
+/* Luta: o tamanho exibido do canvas é calculado em game.js
+   (letterbox 16:9, escala X == Y); aqui só o enquadramento.
+   outline em vez de border p/ a borda não comer a proporção. */
+.palco { position: relative; margin: 0 auto; max-width: 100%; }
 canvas#jogo {
-  width: 100%; height: auto; display: block;
-  border-radius: 14px; border: 2px solid #2b3b57; background: #1e293b;
+  display: block; margin: 0 auto; max-width: 100%;
+  border-radius: 14px; outline: 2px solid #2b3b57; background: #1e293b;
 }
 .indicadores {
-  position: absolute; top: 104px; left: 0; right: 0;
+  position: absolute; top: 19.3%; left: 0; right: 0;
   display: flex; justify-content: space-between; padding: 0 12px;
-  pointer-events: none; font-size: 13px; font-weight: 700;
+  pointer-events: none; font-size: clamp(11px, 1.6vw, 13px); font-weight: 700;
 }
 .indicadores span {
   background: rgba(2,6,23,.72); border-radius: 99px; padding: 4px 11px; color: #94a3b8;
@@ -126,3 +133,8 @@ canvas#jogo {
 }
 .sobreposicao h2 { font-size: clamp(30px, 6vw, 52px); margin: 0; }
 .rodape-luta { display: flex; gap: 10px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+/* Celular deitado: botões compactos p/ sobrar altura pra arena */
+@media (orientation: landscape) and (max-height: 500px) {
+  .rodape-luta { margin-top: 8px; }
+  .rodape-luta button.pequeno { padding: 7px 12px; font-size: 14px; }
+}

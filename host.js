@@ -171,7 +171,9 @@
       var arte = cfg.sprite && Jogo.SPRITES[cfg.sprite]
         ? '<img src="' + Jogo.SPRITES[cfg.sprite].pasta +
           Jogo.SPRITES[cfg.sprite].selecao + '" alt="' + cfg.nome +
-          '" style="height:135px;margin-bottom:-5px">'
+          '" style="height:' +
+          (Jogo.SPRITES[cfg.sprite].alturaSelecao || 135) +
+          'px;margin-bottom:-5px">'
         : '<i style="width:' + larguraBloco + 'px;height:' + alturaBloco +
           'px;background:' + cfg.cor + '"></i>';
       btn.innerHTML =
