@@ -168,8 +168,14 @@
       btn.dataset.chave = chave;
       var alturaBloco = Math.round(cfg.altura * 0.52);
       var larguraBloco = Math.round(cfg.largura * (cfg.cachorro ? 1.15 : 0.9));
+      var arte = cfg.sprite && Jogo.SPRITES[cfg.sprite]
+        ? '<img src="' + Jogo.SPRITES[cfg.sprite].pasta +
+          Jogo.SPRITES[cfg.sprite].selecao + '" alt="' + cfg.nome +
+          '" style="height:135px;margin-bottom:-5px">'
+        : '<i style="width:' + larguraBloco + 'px;height:' + alturaBloco +
+          'px;background:' + cfg.cor + '"></i>';
       btn.innerHTML =
-        '<div class="bloco"><i style="width:' + larguraBloco + 'px;height:' + alturaBloco + 'px;background:' + cfg.cor + '"></i></div>' +
+        '<div class="bloco">' + arte + "</div>" +
         "<h3>" + cfg.nome + "</h3><p>" + cfg.descricao + "</p>" +
         statBarra("Vida", cfg.vida / 130, "#facc15") +
         statBarra("Velocidade", cfg.velocidade / 6.5, "#38bdf8") +

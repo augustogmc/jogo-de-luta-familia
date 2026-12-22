@@ -1,8 +1,8 @@
 # Jogo de Luta da Família 🥊
 
 Jogo de luta 2D estilo Street Fighter, em tom de zoeira, com a família:
-**Você, Namorada, Sogro, Pai e o Cachorro** (que morde a canela).
-Protótipo de blocos para validar mecânica antes das sprites.
+**Você, Namorada, Sogro, Pai e o Luke** (o yorkshire, que morde a canela).
+O Luke já tem sprites de verdade; os demais seguem como blocos por enquanto.
 
 - **Tela do jogo** (`index.html`): abre no computador/TV, mostra o **QR Code do
   Jogador 1** e o **QR Code do Jogador 2**. Escanear já entra no controle e
@@ -91,3 +91,13 @@ configurado e o site hospedado em HTTPS.)
 | `manifest.json` + `sw.js` + `icones/` | PWA |
 | `vendor/qrcode.js` | Gerador de QR Code (MIT, Kazuhiko Arase) |
 | `vendor/supabase.js` | Cliente Supabase JS v2 (embutido, sem CDN) |
+
+## Sprites
+
+Personagens com arte ficam em `sprites/<personagem>/` (PNGs transparentes
+512x512 ancorados pela linha do chão). As folhas originais de fundo branco
+são processadas por `ferramentas/processar_sprites.py` (remove o fundo,
+fatia os quadros e normaliza escala/alinhamento); o mapeamento
+estado -> animação fica na tabela `SPRITES` do `game.js`.
+Pendência de arte do Luke: folha de andar/trotar (hoje reutiliza o idle
+em ciclo rápido com balanço).

@@ -44,13 +44,64 @@
       descricao: "Muita vida, aguenta pancada.",
     },
     cachorro: {
-      nome: "Cachorro", cor: "#d6a35c", corEscura: "#a16207",
+      nome: "Luke", cor: "#d6a35c", corEscura: "#a16207",
       largura: 68, altura: 58, velocidade: 6.1, pulo: 15.5,
       vida: 86, dano: 0.9, alcance: 0.78, cachorro: true,
-      descricao: "Baixinho e veloz. Morde a canela!",
+      descricao: "O yorkshire da família. Baixinho e veloz, morde a canela!",
+      sprite: "luke",
     },
   };
   var ORDEM = ["voce", "namorada", "sogro", "pai", "cachorro"];
+
+  // ----------------------------------------------------------
+  // SPRITES — personagens com arte de verdade (os demais seguem
+  // como blocos). Quadros 512x512 transparentes, ancorados pela
+  // linha do chão (y=478 no canvas da sprite, personagem em pé
+  // com ~330px). alturaDesenho = altura visual em pé no jogo;
+  // a hitbox continua sendo a da tabela PERSONAGENS.
+  // Gerados por ferramentas/processar_sprites.py.
+  // ----------------------------------------------------------
+  var SPRITES = {
+    luke: {
+      pasta: "sprites/luke/",
+      alturaDesenho: 90,
+      selecao: "idle_01.png",
+      animacoes: {
+        idle: ["idle_01.png", "idle_02.png", "idle_03.png",
+               "idle_04.png", "idle_05.png", "idle_06.png"],
+        // sem folha de andar/trotar ainda: idle rápido + balanço
+        andar: ["idle_01.png", "idle_02.png", "idle_03.png",
+                "idle_04.png", "idle_05.png", "idle_06.png"],
+        pular: ["pular_01.png"],
+        leve: ["mordida_leve_01.png", "mordida_leve_02.png",
+               "mordida_leve_03.png"],
+        pesado: ["mordida_pesada_01.png", "mordida_pesada_02.png",
+                 "mordida_pesada_03.png", "mordida_pesada_04.png",
+                 "mordida_pesada_05.png"],
+        defesa: ["defesa_01.png"],
+        apanhando: ["apanhando_01.png", "apanhando2_01.png"],
+        derrubado: ["derrubado_01.png", "derrubado_02.png",
+                    "derrubado_03.png"],
+        levantando: ["levantando_01.png", "levantando_02.png"],
+        ko: ["ko_01.png", "ko_02.png"],
+        vitoria: ["vitoria_01.png", "vitoria_02.png", "vitoria_03.png",
+                  "vitoria_04.png", "vitoria_05.png", "vitoria_06.png"],
+      },
+    },
+  };
+  // pré-carrega todas as sprites; enquanto não carrega (ou se falhar),
+  // o desenho cai para o bloco de sempre.
+  Object.keys(SPRITES).forEach(function (chaveSprite) {
+    var def = SPRITES[chaveSprite];
+    def.imagens = {};
+    Object.keys(def.animacoes).forEach(function (anim) {
+      def.imagens[anim] = def.animacoes[anim].map(function (arquivo) {
+        var img = new Image();
+        img.src = def.pasta + arquivo;
+        return img;
+      });
+    });
+  });
 
   // Golpes: frames a 60fps. banda = altura do golpe medida a partir
   // dos pés (baixo..alto). É isso que faz o soco alto passar por
@@ -485,6 +536,77 @@
     // --------------------------------------------------------
     // Desenho
     // --------------------------------------------------------
+    // Escolhe o quadro da sprite conforme o estado do lutador.
+    // Devolve {img, balancoY} ou null (sem sprite / ainda carregando).
+    function quadroSprite(l) {
+      if (!l.cfg.sprite) return null;
+      var def = SPRITES[l.cfg.sprite];
+      if (!def) return null;
+      var agora = performance.now();
+      var anim = "idle";
+      var indice = Math.floor(agora / 160) % def.imagens.idle.length;
+      var balancoY = 0;
+
+      if (l.derrubado > 9000) {
+        anim = "ko"; // nocauteado: alterna devagar (olhos X / língua)
+        indice = Math.floor(agora / 1100) % def.imagens.ko.length;
+      } else if (l.derrubado > 0) {
+        // derrubado conta de 55 até 0: cai, rola, fica e levanta
+        var p = 1 - l.derrubado / 55;
+        if (p < 0.28) { anim = "derrubado"; indice = 0; }
+        else if (p < 0.52) { anim = "derrubado"; indice = 1; }
+        else if (p < 0.74) { anim = "derrubado"; indice = 2; }
+        else if (p < 0.88) { anim = "levantando"; indice = 0; }
+        else { anim = "levantando"; indice = 1; }
+      } else if ((fase === "ko" || fase === "fim") && l.vida > 0) {
+        anim = "vitoria";
+        indice = Math.floor(agora / 150) % def.imagens.vitoria.length;
+      } else if (l.atordoado > 0) {
+        anim = "apanhando";
+        indice = Math.floor(agora / 130) % def.imagens.apanhando.length;
+      } else if (l.ataque) {
+        var g = l.ataque.golpe;
+        var total = g.inicio + g.ativo + g.fim;
+        if (l.ataque.tipo === "especial") {
+          anim = "pesado"; // fúria canina: mordidas em ciclo rápido
+          indice = Math.floor(l.ataque.frame / 4) % def.imagens.pesado.length;
+        } else if (l.ataque.tipo === "leve" || l.ataque.tipo === "baixo") {
+          anim = "leve";
+          indice = Math.min(def.imagens.leve.length - 1,
+            Math.floor(l.ataque.frame / total * def.imagens.leve.length));
+        } else {
+          anim = "pesado";
+          indice = Math.min(def.imagens.pesado.length - 1,
+            Math.floor(l.ataque.frame / total * def.imagens.pesado.length));
+        }
+      } else if (l.defendendo > 0 || (l.agachado && l.noChao())) {
+        anim = "defesa"; indice = 0;
+      } else if (!l.noChao()) {
+        anim = "pular"; indice = 0;
+      } else if (l.ultimaEntrada && (l.ultimaEntrada.left || l.ultimaEntrada.right) &&
+                 fase === "luta") {
+        anim = "andar";
+        indice = Math.floor(agora / 95) % def.imagens.andar.length;
+        balancoY = -Math.abs(Math.sin(agora / 75)) * 3;
+      }
+      var img = def.imagens[anim][indice];
+      if (!img || !img.complete || img.naturalWidth === 0) return null;
+      return { img: img, def: def, balancoY: balancoY };
+    }
+
+    function desenharSprite(l, quadro) {
+      var def = quadro.def;
+      // canvas da sprite: 512x512, chão em y=478, em pé ~330px
+      var tamanho = 512 * def.alturaDesenho / 330;
+      var yTopo = l.y - tamanho * 478 / 512 + quadro.balancoY;
+      ctx.save();
+      ctx.translate(l.x, 0);
+      ctx.scale(l.direcao, 1); // arte olha para a direita; espelha p/ esquerda
+      if (l.flash > 0) ctx.filter = "brightness(2.4) saturate(0.15)";
+      ctx.drawImage(quadro.img, -tamanho / 2, yTopo, tamanho, tamanho);
+      ctx.restore();
+    }
+
     function desenharLutador(l) {
       var cfg = l.cfg;
       var caixa = l.caixaCorpo();
@@ -498,7 +620,10 @@
       var cor = l.flash > 0 ? "#ffffff" : cfg.cor;
       var corEscura = l.flash > 0 ? "#e5e7eb" : cfg.corEscura;
 
-      if (l.derrubado > 0) {
+      var quadro = quadroSprite(l);
+      if (quadro) {
+        desenharSprite(l, quadro);
+      } else if (l.derrubado > 0) {
         // caído de lado
         ctx.fillStyle = cor;
         ctx.fillRect(caixa.x, caixa.y, caixa.w, caixa.h);
@@ -597,11 +722,14 @@
         }
       }
 
-      // nome sobre o bloco
+      // nome sobre o personagem (acima da sprite, se houver)
       ctx.fillStyle = "rgba(255,255,255,0.92)";
       ctx.font = "bold 15px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(cfg.nome, l.x, caixa.y - 12);
+      var nomeY = quadro
+        ? l.y - (l.derrubado > 0 ? 58 : quadro.def.alturaDesenho + 14)
+        : caixa.y - 12;
+      ctx.fillText(cfg.nome, l.x, nomeY);
       ctx.restore();
 
       if (mostrarHitboxes) {
@@ -782,13 +910,15 @@
           }),
         };
       },
-      // gancho de teste/validação
+      // ganchos de teste/validação
       _lutadores: lutadores,
+      _definirFase: function (novaFase) { fase = novaFase; faseFrame = 0; },
     };
   }
 
   window.Jogo = {
     PERSONAGENS: PERSONAGENS,
+    SPRITES: SPRITES,
     ORDEM: ORDEM,
     criarPartida: criarPartida,
     entradaVazia: entradaVazia,
