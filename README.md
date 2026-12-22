@@ -99,5 +99,5 @@ Personagens com arte ficam em `sprites/<personagem>/` (PNGs transparentes
 são processadas por `ferramentas/processar_sprites.py` (remove o fundo,
 fatia os quadros e normaliza escala/alinhamento); o mapeamento
 estado -> animação fica na tabela `SPRITES` do `game.js`.
-Pendência de arte do Luke: folha de andar/trotar (hoje reutiliza o idle
-em ciclo rápido com balanço).
+Luke completo: idle, trote (andar), pular, mordidas, defesa, apanhando,
+derrubado, levantando, KO e vitória.

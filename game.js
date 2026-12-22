@@ -69,9 +69,8 @@
       animacoes: {
         idle: ["idle_01.png", "idle_02.png", "idle_03.png",
                "idle_04.png", "idle_05.png", "idle_06.png"],
-        // sem folha de andar/trotar ainda: idle rápido + balanço
-        andar: ["idle_01.png", "idle_02.png", "idle_03.png",
-                "idle_04.png", "idle_05.png", "idle_06.png"],
+        andar: ["andar_01.png", "andar_02.png", "andar_03.png",
+                "andar_04.png", "andar_05.png", "andar_06.png"],
         pular: ["pular_01.png"],
         leve: ["mordida_leve_01.png", "mordida_leve_02.png",
                "mordida_leve_03.png"],
@@ -537,7 +536,7 @@
     // Desenho
     // --------------------------------------------------------
     // Escolhe o quadro da sprite conforme o estado do lutador.
-    // Devolve {img, balancoY} ou null (sem sprite / ainda carregando).
+    // Devolve {img, def} ou null (sem sprite / ainda carregando).
     function quadroSprite(l) {
       if (!l.cfg.sprite) return null;
       var def = SPRITES[l.cfg.sprite];
@@ -545,7 +544,6 @@
       var agora = performance.now();
       var anim = "idle";
       var indice = Math.floor(agora / 160) % def.imagens.idle.length;
-      var balancoY = 0;
 
       if (l.derrubado > 9000) {
         anim = "ko"; // nocauteado: alterna devagar (olhos X / língua)
@@ -585,20 +583,19 @@
         anim = "pular"; indice = 0;
       } else if (l.ultimaEntrada && (l.ultimaEntrada.left || l.ultimaEntrada.right) &&
                  fase === "luta") {
-        anim = "andar";
-        indice = Math.floor(agora / 95) % def.imagens.andar.length;
-        balancoY = -Math.abs(Math.sin(agora / 75)) * 3;
+        anim = "andar"; // trote de verdade (~11fps; o balanço já vem nos quadros)
+        indice = Math.floor(agora / 90) % def.imagens.andar.length;
       }
       var img = def.imagens[anim][indice];
       if (!img || !img.complete || img.naturalWidth === 0) return null;
-      return { img: img, def: def, balancoY: balancoY };
+      return { img: img, def: def };
     }
 
     function desenharSprite(l, quadro) {
       var def = quadro.def;
       // canvas da sprite: 512x512, chão em y=478, em pé ~330px
       var tamanho = 512 * def.alturaDesenho / 330;
-      var yTopo = l.y - tamanho * 478 / 512 + quadro.balancoY;
+      var yTopo = l.y - tamanho * 478 / 512;
       ctx.save();
       ctx.translate(l.x, 0);
       ctx.scale(l.direcao, 1); // arte olha para a direita; espelha p/ esquerda
