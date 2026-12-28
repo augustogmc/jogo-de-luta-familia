@@ -58,9 +58,9 @@
     namorada: {
       nome: "Bia", cor: "#ec4899", corEscura: "#be185d",
       // hitbox escalada com o visual 150->165px (×1,1): 48×138 -> 53×152
-      largura: 53, altura: 152, velocidade: 5.3, pulo: 14.6,
+      largura: 53, altura: 152, velocidade: 5.15, pulo: 14.6,
       alturaRealM: 1.65,
-      vida: 90, dano: 0.85, alcance: 0.92, cachorro: false,
+      vida: 94, dano: 0.83, alcance: 0.92, cachorro: false,
       descricao: "Psicóloga recém-formada (1,65m). Rápida, lê a mente e derruba com regressão!",
       efeitoGolpe: "mente", sprite: "namorada",
       corAura: "#a855f7",
@@ -83,9 +83,9 @@
     cachorro: {
       nome: "Luke", cor: "#d6a35c", corEscura: "#a16207",
       // hitbox escalada com o visual 90->64px (×0,711): 68×58 -> 48×41
-      largura: 48, altura: 41, velocidade: 6.1, pulo: 15.5,
+      largura: 48, altura: 41, velocidade: 6.3, pulo: 15.5,
       alturaRealM: 0.25,
-      vida: 86, dano: 0.9, alcance: 0.78, cachorro: true,
+      vida: 94, dano: 0.9, alcance: 0.82, cachorro: true,
       descricao: "O yorkshire da família (25cm). Baixinho e veloz, morde a canela — e o golpe forte gruda! Especial cheio: uiva e vira pastor alemão de 1m!", efeitoGolpe: "mordida",
       sprite: "luke",
       // Especial de transformação: barra cheia + especial = uivo de
@@ -305,72 +305,100 @@
     });
   });
 
+  // ----------------------------------------------------------
+  // FÍSICA estilo Street Fighter II / MUGEN (princípios, números
+  // nossos): frame data explícito por golpe (startup/ativo/
+  // recovery), hitstun e blockstun proporcionais à força,
+  // pushback nos DOIS lutadores ao defender (quem defende empurra
+  // o atacante para trás), transferência de pushback no canto,
+  // knockback com atrito, arco de pulo com ápice breve e queda
+  // mais rápida, pouso com recovery curta e chip damage só em
+  // golpe pesado/especial (nunca mata: para em 1 de vida).
+  // O ritmo continua o lento aprovado pelo Augusto: os frames
+  // abaixo já são os finais a 60fps, sem multiplicador escondido.
+  // ----------------------------------------------------------
+  var FISICA = {
+    gravidadeSubida: 0.68,   // sobe rápido
+    gravidadeApice: 0.70,    // breve suspensão no topo do pulo
+    gravidadeQueda: 1.38,    // cai mais rápido do que sobe
+    faixaApice: 2.2,         // |vy| abaixo disso = ápice
+    controleAereo: 0.32,     // aceleração lateral máxima no ar
+    pousoFrames: 5,          // recovery curta ao pousar (pode defender)
+    atritoImpulso: 0.80,     // decay do knockback/pushback por frame
+    pushbackDefensor: 0.55,  // fração do empurrão em quem defende
+    pushbackAtacante: 0.45,  // fração que volta p/ quem atacou (SF)
+    pushbackCanto: 0.85,     // transferência quando o canto barra
+    chipFracao: 0.12,        // chip do pesado/especial defendido
+  };
+  // Gravidade por fase do pulo (arco estilo SF).
+  function gravidadeAtual(vy) {
+    if (Math.abs(vy) < FISICA.faixaApice) return FISICA.gravidadeApice;
+    return vy < 0 ? FISICA.gravidadeSubida : FISICA.gravidadeQueda;
+  }
+
   // Golpes: frames a 60fps. banda = altura do golpe medida a partir
   // dos pés (baixo..alto). É isso que faz o soco alto passar por
   // cima do cachorro e de quem agacha.
-  // Golpes bem mais longos p/ acompanhar o ritmo calmo das
-  // animações (input imediato; leve 5->8 frames de startup).
-  // Dash e duração do grude ficam fora (números próprios).
-  function ritmoGolpes(tabela) {
-    Object.keys(tabela).forEach(function (tipo) {
-      var g = tabela[tipo];
-      ["inicio", "ativo", "fim", "atordoa"].forEach(function (campo) {
-        if (g[campo]) g[campo] = Math.round(g[campo] * 1.6);
-      });
-    });
-    return tabela;
-  }
+  // inicio = startup, ativo = frames que acertam, fim = recovery,
+  // atordoa = hitstun, bloqueio = blockstun. Vantagem aproximada
+  // acertando no 1º frame ativo: leve ~0/+2 (seguro de perto),
+  // pesado defendido ~-10/-12 (punível), varredura defendida ~-13.
   function golpesDe(cfg, pastor) {
     if (cfg.cachorro && pastor) {
       // Pastor alemão (1m): focinho grande morde na cintura (bandas
-      // médias), alcance maior e empurrão mais forte. O dano ×1,5
+      // médias), alcance maior e empurrão mais forte. O dano x1,5
       // entra pelo multiplicador do lutador (danoTick 4 p/ o tick
       // arredondar p/ 5: grudenta 9+5+5=19). O "especial" aqui é
       // só reserva: na forma, o botão especial não faz nada.
-      return ritmoGolpes({
-        leve:    { nome: "Mordida",      inicio: 5,  ativo: 4, fim: 9,  alcance: 80, bandaBaixo: 30, bandaAlto: 84, dano: 6,  empurrao: 4.5, atordoa: 13 },
+      return {
+        leve:    { nome: "Mordida",      inicio: 8,  ativo: 6, fim: 14, alcance: 80, bandaBaixo: 30, bandaAlto: 84, dano: 6,  empurrao: 5,   atordoa: 22, bloqueio: 17 },
         // dash: 5 frames a 11 un./frame (55 un.) logo antes da
         // mordida; alcance menor compensa o fechamento de distância
-        pesado:  { nome: "Mordida grudenta", inicio: 11, ativo: 6, fim: 20, alcance: 78, bandaBaixo: 28, bandaAlto: 80, dano: 11, empurrao: 9, atordoa: 19,
+        pesado:  { nome: "Mordida grudenta", inicio: 18, ativo: 8, fim: 26, alcance: 78, bandaBaixo: 28, bandaAlto: 80, dano: 11, empurrao: 9, atordoa: 30, bloqueio: 21,
                    dashFrames: 5, dashVelocidade: 11,
                    gruda: true, danoInicial: 7, danoTick: 4, ticks: 2, duracaoGrude: 156 },
-        baixo:   { nome: "Mordida",      inicio: 5,  ativo: 4, fim: 9,  alcance: 80, bandaBaixo: 8,  bandaAlto: 48, dano: 6,  empurrao: 4.5, atordoa: 13 },
-        varredura:{ nome: "Mordida forte",inicio: 13, ativo: 5, fim: 20, alcance: 88, bandaBaixo: 2,  bandaAlto: 44, dano: 10, empurrao: 8,  atordoa: 17, derruba: true },
-        especial:{ nome: "Uivo",         inicio: 8,  ativo: 18, fim: 22, alcance: 86, bandaBaixo: 28, bandaAlto: 90, dano: 17, empurrao: 11, atordoa: 26, avanca: 11, derruba: true },
-      });
+        baixo:   { nome: "Mordida",      inicio: 8,  ativo: 6, fim: 14, alcance: 80, bandaBaixo: 8,  bandaAlto: 48, dano: 6,  empurrao: 5,   atordoa: 22, bloqueio: 17 },
+        varredura:{ nome: "Mordida forte",inicio: 21, ativo: 8, fim: 28, alcance: 88, bandaBaixo: 2,  bandaAlto: 44, dano: 10, empurrao: 8,  atordoa: 26, bloqueio: 20, derruba: true },
+        especial:{ nome: "Uivo",         inicio: 13, ativo: 26, fim: 36, alcance: 86, bandaBaixo: 28, bandaAlto: 90, dano: 17, empurrao: 11, atordoa: 38, bloqueio: 26, avanca: 11, derruba: true },
+      };
     }
     if (cfg.cachorro) {
-      // bandas escaladas com o corpo menor (×64/90): mordida na
-      // canela. Alcance +13 em cada golpe compensa a largura menor
-      // (68->48): a caixa parte da frente do corpo, então sem isso
-      // ele teria que colar 10px mais perto p/ acertar da mesma
-      // distância de centro a centro de antes.
-      return ritmoGolpes({
-        leve:    { nome: "Mordida",      inicio: 5,  ativo: 4, fim: 9,  alcance: 59, bandaBaixo: 4,  bandaAlto: 31, dano: 6,  empurrao: 3,  atordoa: 12 },
+      // bandas escaladas com o corpo menor: mordida na canela.
+      // Leve rápido e seguro de perto (identidade do Luke);
+      // pesado é compromisso: dash + grude, punível se defendido.
+      return {
+        leve:    { nome: "Mordida",      inicio: 7,  ativo: 6, fim: 13, alcance: 59, bandaBaixo: 4,  bandaAlto: 31, dano: 6,  empurrao: 3.5, atordoa: 22, bloqueio: 17 },
         // dash: 5 frames a 9 un./frame (45 un.) logo antes da
         // mordida; alcance menor compensa o fechamento de distância
-        pesado:  { nome: "Mordida grudenta", inicio: 11, ativo: 6, fim: 20, alcance: 55, bandaBaixo: 6,  bandaAlto: 38, dano: 11, empurrao: 7,  atordoa: 18,
+        pesado:  { nome: "Mordida grudenta", inicio: 17, ativo: 8, fim: 24, alcance: 55, bandaBaixo: 6,  bandaAlto: 38, dano: 11, empurrao: 7,  atordoa: 30, bloqueio: 21,
                    dashFrames: 5, dashVelocidade: 9,
                    gruda: true, danoInicial: 7, danoTick: 3, ticks: 2, duracaoGrude: 156 },
-        baixo:   { nome: "Mordida",      inicio: 5,  ativo: 4, fim: 9,  alcance: 59, bandaBaixo: 3,  bandaAlto: 27, dano: 6,  empurrao: 3,  atordoa: 12 },
-        varredura:{ nome: "Mordida forte",inicio: 13, ativo: 5, fim: 20, alcance: 67, bandaBaixo: 2,  bandaAlto: 24, dano: 10, empurrao: 6,  atordoa: 16, derruba: true },
+        baixo:   { nome: "Mordida",      inicio: 7,  ativo: 6, fim: 13, alcance: 59, bandaBaixo: 3,  bandaAlto: 27, dano: 6,  empurrao: 3.5, atordoa: 20, bloqueio: 16 },
+        varredura:{ nome: "Mordida forte",inicio: 20, ativo: 8, fim: 26, alcance: 67, bandaBaixo: 2,  bandaAlto: 24, dano: 10, empurrao: 6,  atordoa: 26, bloqueio: 20, derruba: true },
         // especial do Luke não é golpe: é o uivo que transforma em
         // pastor alemão (ver tentarAtacar); esta entrada é reserva
-        especial:{ nome: "Uivo", inicio: 8,  ativo: 18, fim: 22, alcance: 69, bandaBaixo: 3,  bandaAlto: 43, dano: 17, empurrao: 11, atordoa: 26, avanca: 11, derruba: true },
-      });
+        especial:{ nome: "Uivo", inicio: 13, ativo: 26, fim: 36, alcance: 69, bandaBaixo: 3,  bandaAlto: 43, dano: 17, empurrao: 11, atordoa: 38, bloqueio: 26, avanca: 11, derruba: true },
+      };
     }
-    return ritmoGolpes({
-      leve:    { nome: "Soco",     inicio: 6,  ativo: 4, fim: 10, alcance: 50, bandaBaixo: cfg.altura - 44, bandaAlto: cfg.altura - 8,  dano: 6,  empurrao: 3,  atordoa: 12 },
-      // bandaBaixo 34 (era 44): com o Luke a 41px de hitbox, o chute/
-      // livro precisa descer até ele; continua passando por cima de
-      // quem está derrubado (34px)
-      pesado:  { nome: "Chute",    inicio: 12, ativo: 5, fim: 17, alcance: 62, bandaBaixo: 34, bandaAlto: 96,  dano: 11, empurrao: 6.5, atordoa: 18 },
-      // alcance 58 (era 52): o Luke mais estreito (48px) ficava fora
-      // da regressão/soco baixo à distância de contato de antes
-      baixo:   { nome: "Soco baixo", inicio: 7, ativo: 4, fim: 11, alcance: 58, bandaBaixo: 8, bandaAlto: 48, dano: 5, empurrao: 2.5, atordoa: 11 },
-      varredura:{ nome: "Varredura", inicio: 14, ativo: 5, fim: 21, alcance: 66, bandaBaixo: 2, bandaAlto: 34, dano: 9, empurrao: 5, atordoa: 15, derruba: true },
-      especial:{ nome: "Especial", inicio: 9,  ativo: 16, fim: 24, alcance: 58, bandaBaixo: 34, bandaAlto: 110, dano: 17, empurrao: 11, atordoa: 26, avanca: 10.5, derruba: true },
-    });
+    if (cfg.sprite === "namorada") {
+      // Bia: controle e alcance. Leve alto passa por cima do Luke;
+      // Diagnóstico (pesado) e Regressão (baixo/varredura) são as
+      // ferramentas contra ele, fortes mas puníveis se defendidos.
+      return {
+        leve:    { nome: "Escuta Ativa", inicio: 9,  ativo: 6, fim: 15, alcance: 50, bandaBaixo: cfg.altura - 44, bandaAlto: cfg.altura - 8, dano: 6, empurrao: 3, atordoa: 20, bloqueio: 16 },
+        pesado:  { nome: "Diagnóstico",  inicio: 20, ativo: 8, fim: 27, alcance: 62, bandaBaixo: 34, bandaAlto: 96,  dano: 11, empurrao: 6.5, atordoa: 30, bloqueio: 22 },
+        baixo:   { nome: "Regressão",    inicio: 11, ativo: 6, fim: 17, alcance: 58, bandaBaixo: 8,  bandaAlto: 48,  dano: 5,  empurrao: 2.5, atordoa: 20, bloqueio: 16 },
+        varredura:{ nome: "Regressão",   inicio: 22, ativo: 8, fim: 28, alcance: 66, bandaBaixo: 2,  bandaAlto: 34,  dano: 9,  empurrao: 5,   atordoa: 26, bloqueio: 20, derruba: true },
+        especial:{ nome: "Especial",     inicio: 15, ativo: 24, fim: 36, alcance: 58, bandaBaixo: 34, bandaAlto: 110, dano: 17, empurrao: 11,  atordoa: 38, bloqueio: 26, avanca: 10.5, derruba: true },
+      };
+    }
+    return {
+      leve:    { nome: "Soco",     inicio: 9,  ativo: 6, fim: 15, alcance: 50, bandaBaixo: cfg.altura - 44, bandaAlto: cfg.altura - 8,  dano: 6,  empurrao: 3,   atordoa: 20, bloqueio: 16 },
+      pesado:  { nome: "Chute",    inicio: 19, ativo: 8, fim: 27, alcance: 62, bandaBaixo: 34, bandaAlto: 96,  dano: 11, empurrao: 6.5, atordoa: 30, bloqueio: 22 },
+      baixo:   { nome: "Soco baixo", inicio: 11, ativo: 6, fim: 17, alcance: 58, bandaBaixo: 8, bandaAlto: 48, dano: 5,  empurrao: 2.5, atordoa: 20, bloqueio: 16 },
+      varredura:{ nome: "Varredura", inicio: 22, ativo: 8, fim: 28, alcance: 66, bandaBaixo: 2, bandaAlto: 34, dano: 9,  empurrao: 5,   atordoa: 26, bloqueio: 20, derruba: true },
+      especial:{ nome: "Especial", inicio: 15, ativo: 24, fim: 36, alcance: 58, bandaBaixo: 34, bandaAlto: 110, dano: 17, empurrao: 11,  atordoa: 38, bloqueio: 26, avanca: 10.5, derruba: true },
+    };
   }
 
   function entradaVazia() {
@@ -422,6 +450,9 @@
     this.derrubado = 0;
     this.flash = 0;
     this.impulsoX = 0;
+    this.vxPulo = 0;      // momento horizontal do pulo (controle aéreo limitado)
+    this.pouso = 0;       // recovery curta ao pousar (pode defender)
+    this.quedaDura = false; // acertado no ar por golpe forte: cai derrubado
     this.grudado = 0;     // frames restantes grudado no oponente (atacante)
     this.preso = 0;       // frames restantes com o Luke grudado (defensor)
     this.invulneravel = 0; // respiro depois de se soltar do grude
@@ -503,7 +534,7 @@
   Lutador.prototype.ocupado = function () {
     return this.ataque || this.atordoado > 0 || this.defendendo > 0 ||
       this.derrubado > 0 || this.grudado > 0 || this.preso > 0 ||
-      this.uivando > 0 || this.revertendo > 0;
+      this.uivando > 0 || this.revertendo > 0 || this.pouso > 0;
   };
 
   function colidem(a, b) {
@@ -834,6 +865,7 @@
         l.vida = l.vidaMax;
         l.ataque = null; l.atordoado = 0; l.defendendo = 0; l.derrubado = 0;
         l.agachado = false; l.impulsoX = 0; l.flash = 0;
+        l.vxPulo = 0; l.pouso = 0; l.quedaDura = false;
         l.grudado = 0; l.preso = 0; l.invulneravel = 0;
         // fim do round encerra a transformação (volta o Luke 25cm)
         l.uivando = 0;
@@ -890,7 +922,12 @@
         if (outro.ataque && adist < 150 && Math.random() < 0.45) {
           e[paraTras] = true; // defende
           if (Math.random() < 0.4) e.down = true;
-        } else if (eu.especial >= 100 && !eu.pastor && adist < 320 && Math.random() < 0.7) {
+        } else if (eu.especial >= 100 && !eu.pastor && eu.cfg.formaPastor &&
+                   adist < 175 && Math.random() < 0.8) {
+          // Luke CPU cria espaço antes de uivar (uivo de 0,5s é
+          // vulnerável; colado no oponente é interrompido sempre)
+          e[paraTras] = true;
+        } else if (eu.especial >= 100 && !eu.pastor && adist < 340 && Math.random() < 0.75) {
           // especial cheio: humano ataca; Luke uiva e transforma
           eu.iaApertos.especial = true;
         } else if (adist > alcanceUtil) {
@@ -1062,10 +1099,19 @@
       var danoBase = (vaiGrudar ? g.danoInicial : g.dano) *
         atacante.multiplicadorDano();
       if (defendendo) {
-        var chip = Math.max(1, Math.round(danoBase * 0.1));
-        defensor.vida -= chip;
-        defensor.defendendo = Math.max(8, g.atordoa - 4);
-        defensor.impulsoX = atacante.direcao * g.empurrao * 0.7;
+        // Blockstun do frame data + pushback nos dois (SF): quem
+        // defende recua um pouco e empurra o atacante para trás.
+        // Chip só em pesado/varredura/especial e nunca mata.
+        var pesadoChip = tipoGolpe === "pesado" ||
+          tipoGolpe === "varredura" || tipoGolpe === "especial";
+        var chip = pesadoChip
+          ? Math.max(1, Math.round(danoBase * FISICA.chipFracao)) : 0;
+        defensor.vida = Math.max(1, defensor.vida - chip);
+        defensor.defendendo = g.bloqueio || Math.max(8, g.atordoa - 4);
+        defensor.impulsoX = atacante.direcao * g.empurrao *
+          FISICA.pushbackDefensor;
+        atacante.impulsoX = -atacante.direcao * g.empurrao *
+          FISICA.pushbackAtacante;
         explodir(cx, cy, "#93c5fd", 8, 3);
         explodirEstrelas(cx, cy, "#bfdbfe", 5, 3.5);
         if (atacante.cfg.efeitoGolpe === "mente") {
@@ -1073,8 +1119,8 @@
         }
         textos.push({ x: cx, y: cy - 24, texto: "DEFESA", cor: "#93c5fd", vida: 34 });
         som(500, 0.08, "triangle", 0.08);
-        ganhaEspecial(atacante, 5);
-        ganhaEspecial(defensor, 4);
+        ganhaEspecial(atacante, 4);
+        ganhaEspecial(defensor, 6);
       } else {
         // Crítico: 10% em golpe que acerta (20% na forma pastor;
         // nunca no especial; na grudenta vale só na mordida
@@ -1111,7 +1157,13 @@
           defensor.atordoado = 0;
         } else {
           defensor.atordoado = g.atordoa;
-          if (!defensor.noChao()) defensor.vy = Math.min(defensor.vy, -4);
+          if (!defensor.noChao()) {
+            // acertado no ar: leve só interrompe; golpe forte
+            // derruba na queda (knockdown aéreo estilo SF)
+            defensor.vy = Math.min(defensor.vy, -4);
+            if (tipoGolpe === "pesado" || tipoGolpe === "varredura" ||
+                tipoGolpe === "especial") defensor.quedaDura = true;
+          }
         }
         explodir(cx, cy, "#fde047", g.dano >= 11 ? 18 : 10, g.dano >= 11 ? 5.5 : 4);
         explodir(cx, cy, "#ffffff", 6, 3);
@@ -1142,8 +1194,11 @@
         } else {
           som(88, 0.18, "square", 0.17);
         }
-        ganhaEspecial(atacante, 12);
-        if (!interrompeuUivo) ganhaEspecial(defensor, 8);
+        // Barra estilo SF: quem acerta enche conforme a força do
+        // golpe; quem apanha enche mais (comeback p/ o especial).
+        ganhaEspecial(atacante,
+          tipoGolpe === "leve" || tipoGolpe === "baixo" ? 8 : 13);
+        if (!interrompeuUivo) ganhaEspecial(defensor, 11);
       }
       hitstop = g.dano >= 11 ? 7 : 4;
       if (tipoGolpe === "especial") tremor = Math.max(tremor, 12);
@@ -1270,12 +1325,12 @@
         // a barra pode zerar no ar: gravidade e empurrão seguem
         if (!l.noChao() || l.vy < 0) {
           l.y += l.vy;
-          l.vy += 0.72;
-          if (l.y >= CHAO) { l.y = CHAO; l.vy = 0; }
+          l.vy += gravidadeAtual(l.vy);
+          if (l.y >= CHAO) { l.y = CHAO; l.vy = 0; l.vxPulo = 0; l.quedaDura = false; }
         }
         if (l.impulsoX !== 0) {
           l.x += l.impulsoX;
-          l.impulsoX *= 0.78;
+          l.impulsoX *= FISICA.atritoImpulso;
           if (Math.abs(l.impulsoX) < 0.2) l.impulsoX = 0;
         }
         if (l.revertendo <= 0) concluirReversao(l);
@@ -1292,20 +1347,38 @@
       l.agachado = !!entrada.down && l.noChao() && !l.ataque;
 
       if (fase === "luta" && l.atordoado <= 0 && l.defendendo <= 0 && l.derrubado <= 0) {
-        if (apertou("especial")) tentarAtacar(l, "especial");
-        else if (apertou("pesado")) tentarAtacar(l, l.agachado ? "varredura" : "pesado");
-        else if (apertou("leve")) tentarAtacar(l, l.agachado ? "baixo" : "leve");
+        if (l.pouso <= 0) {
+          if (apertou("especial")) tentarAtacar(l, "especial");
+          else if (apertou("pesado")) tentarAtacar(l, l.agachado ? "varredura" : "pesado");
+          else if (apertou("leve")) tentarAtacar(l, l.agachado ? "baixo" : "leve");
+        }
 
-        if (!l.ataque) {
+        if (!l.ataque && l.pouso <= 0) {
           if (entrada.up && l.noChao() && !l.agachado) {
             l.vy = -l.puloAtual();
+            // momento do pulo: direção segurada no salto manda;
+            // no ar só dá p/ corrigir um pouco (controle limitado)
+            var dirPulo = (entrada.right ? 1 : 0) - (entrada.left ? 1 : 0);
+            l.vxPulo = dirPulo * l.velocidadeAtual() * 0.92;
             som(300, 0.07, "triangle", 0.04);
+          } else if (l.noChao() && !l.agachado) {
+            var vel = l.velocidadeAtual();
+            // Proximity block (SF): segurando para trás com o
+            // oponente atacando perto, entra em postura de defesa
+            // em vez de continuar andando para trás.
+            var paraTras = outro.x >= l.x ? "left" : "right";
+            var defendendoPostura = entrada[paraTras] && outro.ataque &&
+              Math.abs(outro.x - l.x) < 280;
+            if (entrada.left && !(defendendoPostura && paraTras === "left")) l.x -= vel;
+            if (entrada.right && !(defendendoPostura && paraTras === "right")) l.x += vel;
           }
-          if (!l.agachado || !l.noChao()) {
-            var vel = l.velocidadeAtual() * (l.noChao() ? 1 : 0.82);
-            if (entrada.left) l.x -= vel;
-            if (entrada.right) l.x += vel;
-          }
+        }
+        if (!l.noChao()) {
+          // controle aéreo limitado: empurra o momento, com teto
+          var tetoAereo = l.velocidadeAtual() * 0.92;
+          if (entrada.left) l.vxPulo = Math.max(-tetoAereo, l.vxPulo - FISICA.controleAereo);
+          if (entrada.right) l.vxPulo = Math.min(tetoAereo, l.vxPulo + FISICA.controleAereo);
+          l.x += l.vxPulo;
         }
       }
 
@@ -1371,21 +1444,40 @@
         if (l.ataque.frame >= g.inicio + g.ativo + g.fim) l.ataque = null;
       }
 
-      // física vertical e impulso
+      // física vertical (arco SF) e impulso com atrito
       if (!l.noChao() || l.vy < 0) {
         l.y += l.vy;
-        l.vy += 0.72;
-        if (l.y >= CHAO) { l.y = CHAO; l.vy = 0; }
+        l.vy += gravidadeAtual(l.vy);
+        if (l.y >= CHAO) {
+          l.y = CHAO; l.vy = 0; l.vxPulo = 0;
+          if (l.quedaDura) {
+            // knockdown aéreo: cai derrubado e levanta sozinho
+            l.quedaDura = false;
+            l.derrubado = Math.max(l.derrubado, 72);
+            l.atordoado = 0;
+            poeira(l.x, l.direcao, 10);
+          } else if (fase === "luta") {
+            l.pouso = FISICA.pousoFrames; // recovery curta do pouso
+          }
+        }
       }
+      if (l.pouso > 0) l.pouso--;
       if (l.impulsoX !== 0) {
         l.x += l.impulsoX;
-        l.impulsoX *= 0.78;
+        l.impulsoX *= FISICA.atritoImpulso;
         if (Math.abs(l.impulsoX) < 0.2) l.impulsoX = 0;
       }
 
-      // limites da arena
+      // limites da arena + transferência de pushback no canto:
+      // quem é empurrado contra a parede empurra o outro de volta
       var metade = l.larguraAtual() / 2;
+      var xAntesLimite = l.x;
       l.x = Math.max(BORDA + metade, Math.min(LARGURA - BORDA - metade, l.x));
+      if (l.x !== xAntesLimite && l.impulsoX !== 0 &&
+          Math.sign(l.impulsoX) === Math.sign(xAntesLimite - l.x)) {
+        outro.impulsoX += -l.impulsoX * FISICA.pushbackCanto;
+        l.impulsoX = 0;
+      }
 
       // rastro fantasma da sprite nos avanços (leve/especial/pesado)
       if (l.ataque && l.cfg.sprite) {
@@ -1580,29 +1672,51 @@
       atualizarLutador(lutadores[1], lutadores[0], entradas[1]);
       if (grude) { atualizarGrude(); return; }
 
-      // corpos não se atravessam
+      // corpos não se atravessam; no canto, quem está preso na
+      // parede empurra o outro o dobro (pushback de canto SF)
       var a = lutadores[0], b = lutadores[1];
       var distMin = (a.larguraAtual() + b.larguraAtual()) / 2;
       if (Math.abs(a.x - b.x) < distMin && Math.abs(a.y - b.y) < 90) {
-        var empurra = (distMin - Math.abs(a.x - b.x)) / 2;
+        var sobreposicao = distMin - Math.abs(a.x - b.x);
         var sinal = a.x <= b.x ? -1 : 1;
-        a.x += sinal * empurra;
-        b.x -= sinal * empurra;
+        var aNoCanto = a.x + sinal * sobreposicao / 2 <
+          BORDA + a.larguraAtual() / 2 + 0.01 ||
+          a.x + sinal * sobreposicao / 2 >
+          LARGURA - BORDA - a.larguraAtual() / 2 - 0.01;
+        var bNoCanto = b.x - sinal * sobreposicao / 2 <
+          BORDA + b.larguraAtual() / 2 + 0.01 ||
+          b.x - sinal * sobreposicao / 2 >
+          LARGURA - BORDA - b.larguraAtual() / 2 - 0.01;
+        if (aNoCanto && !bNoCanto) {
+          b.x -= sinal * sobreposicao;
+        } else if (bNoCanto && !aNoCanto) {
+          a.x += sinal * sobreposicao;
+        } else {
+          a.x += sinal * sobreposicao / 2;
+          b.x -= sinal * sobreposicao / 2;
+        }
         [a, b].forEach(function (l) {
           var m = l.larguraAtual() / 2;
           l.x = Math.max(BORDA + m, Math.min(LARGURA - BORDA - m, l.x));
         });
       }
 
-      // acertos
+      // acertos simultâneos (trade estilo SF): coleta os dois
+      // antes de aplicar, p/ ninguém ganhar vantagem por ser o P1
+      var acertos = [];
       [[0, 1], [1, 0]].forEach(function (par) {
         var atacante = lutadores[par[0]];
         var defensor = lutadores[par[1]];
         if (!atacante.ataque || atacante.ataque.acertou) return;
         var caixa = atacante.caixaGolpe();
         if (caixa && colidem(caixa, defensor.caixaCorpo())) {
-          aplicarGolpe(atacante, defensor);
+          acertos.push([atacante, defensor]);
         }
+      });
+      acertos.forEach(function (par) {
+        if (fase !== "luta" || grude) return;
+        if (!par[0].ataque || par[0].ataque.acertou) return;
+        aplicarGolpe(par[0], par[1]);
       });
     }
 
@@ -1653,8 +1767,8 @@
         anim = "ko"; // nocauteado: alterna devagar (olhos X / língua)
         indice = Math.floor(agora / (1100 * RITMO_ANIM)) % def.imagens.ko.length;
       } else if (l.derrubado > 0) {
-        // derrubado conta de 66 até 0: cai, rola, fica e levanta
-        var p = 1 - l.derrubado / 66;
+        // derrubado conta de 92 até 0: cai, rola, fica e levanta
+        var p = 1 - l.derrubado / 92;
         if (p < 0.28) { anim = "derrubado"; indice = 0; }
         else if (p < 0.52) { anim = "derrubado"; indice = 1; }
         else if (p < 0.74) { anim = "derrubado"; indice = 2; }
@@ -2669,6 +2783,7 @@
     criarPartida: criarPartida,
     entradaVazia: entradaVazia,
     MINI_GRUDE: MINI_GRUDE,
+    FISICA: FISICA,
     RITMO_ANIM: RITMO_ANIM,
   };
 })();

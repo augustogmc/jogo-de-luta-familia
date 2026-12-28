@@ -20,6 +20,48 @@ como blocos por enquanto.
   e andar bem mais devagar que a primeira versão — luta calma e
   legível, quase em câmera lenta, com resposta imediata aos comandos
   (o uivo de transformação continua 0,5s).
+- **Física estilo Street Fighter:** frame data explícito por golpe
+  (startup/ativo/recovery, hitstun e blockstun proporcionais à
+  força), **pushback nos dois lutadores ao defender** (quem defende
+  empurra o atacante para trás), **transferência de pushback no
+  canto** (quem está preso na parede empurra o outro de volta),
+  corpos que não se atravessam, **proximity block** (segurar para
+  trás com o oponente atacando perto entra em postura de defesa em
+  vez de andar para trás), knockback com atrito, **arco de pulo**
+  (sobe rápido, breve ápice, cai mais rápido, controle aéreo
+  limitado pelo momento do salto e recovery curta ao pousar),
+  golpe forte acertando no ar derruba na queda, acertos simultâneos
+  viram **trade** (os dois tomam) e **chip damage** só ao defender
+  golpe pesado/especial — e chip **nunca mata** (para em 1 de vida).
+  A barra de especial enche conforme a força do golpe de quem acerta
+  e mais ainda para quem apanha (comeback), como no SF.
+
+  Frame data (frames a 60fps; vantagem aproximada defendido,
+  acertando no 1º frame ativo):
+
+  | Golpe | Startup | Ativo | Recovery | Hitstun | Blockstun | Defendido |
+  |---|---|---|---|---|---|---|
+  | Luke leve/baixo (mordida) | 7 | 6 | 13 | 22/20 | 17/16 | −1/−2 (seguro) |
+  | Luke pesado (grudenta+dash) | 17 | 8 | 24 | 30 | 21 | −10 (punível) |
+  | Luke varredura | 20 | 8 | 26 | derruba | 20 | −13 |
+  | Pastor leve/baixo | 8 | 6 | 14 | 22 | 17 | −2 |
+  | Pastor pesado (grudenta+dash) | 18 | 8 | 26 | 30 | 21 | −12 |
+  | Bia leve (Escuta Ativa) | 9 | 6 | 15 | 20 | 16 | −4 |
+  | Bia pesado (Diagnóstico) | 20 | 8 | 27 | 30 | 22 | −12 |
+  | Bia baixo (Regressão) | 11 | 6 | 17 | 20 | 16 | −6 |
+  | Bia varredura (Regressão) | 22 | 8 | 28 | derruba | 20 | −15 |
+  | Especial (humanos) | 15 | 24 | 36 | 38 | 26 | −11 |
+
+  **Equilíbrio medido** (simulação CPU×CPU headless,
+  `ferramentas/simulacao-balanceamento.js`, seed fixa): antes a Bia
+  vencia 73,5–80% das lutas contra o Luke; depois do ajuste, em
+  200 lutas de cada lado, **Bia 47,5% × Luke 52,5%** (Bia de P1) e
+  **Luke 54% × Bia 46%** (Luke de P1) — combinado **Bia ~47% ×
+  Luke ~53%**, round médio ~33s e dano médio parecido dos dois
+  lados (~195–205 por luta). Espelhos de sanidade: Luke×Luke
+  53×47, Bia×Bia 56×44. Identidades preservadas: Luke pequeno,
+  rápido, grude e transformação forte por 10s; Bia alcance,
+  controle, livro e pêndulo.
 - **Mordida Grudenta (golpe pesado do Luke):** ele dá um **dash rápido
   para a frente** (yorkshire: 45 unidades em 5 frames; pastor: 55) e, se
   acertar um
